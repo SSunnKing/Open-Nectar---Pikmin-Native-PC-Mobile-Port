@@ -56,6 +56,18 @@ struct Binding {
 
 std::map<std::string, Pack> sPacks;
 std::map<std::pair<J3DModelData*, std::string>, Skeleton> sSkeletons;
+// Por modelo: matrices del fotograma y última pasada dibujada. Con clave de
+// puntero, se vacían al cambiar de sección (las direcciones se reutilizan).
+struct CachedAnim {
+	unsigned frame = ~0u;
+	std::vector<nectar::Affine34> anim;
+};
+std::map<J3DModel*, CachedAnim> sAnimCache;
+struct SeenPass {
+	unsigned frame;
+	f32 view[3][4];
+};
+std::map<J3DModel*, SeenPass> sSeen;
 std::map<J3DModel*, Binding> sModels;
 std::map<J3DModelData*, Binding> sData;
 
@@ -266,12 +278,7 @@ const float (*pc_p2_custom_joint_mtx(J3DModel* model, int joint))[4]
 	const Skeleton* s = skeleton(model->getModelData(), b->path, *p);
 	if (!s || std::size_t(joint) >= s->parent.size()) return nullptr;
 	// Una vez por modelo y fotograma: en el espacio del mundo (getAnmMtx).
-	struct Cached {
-		unsigned frame = ~0u;
-		std::vector<nectar::Affine34> anim;
-	};
-	static std::map<J3DModel*, Cached> cache;
-	Cached& c = cache[model];
+	CachedAnim& c = sAnimCache[model];
 	if (c.frame != pc_gfx_frame_serial() || c.anim.size() != s->parent.size()) {
 		std::vector<nectar::Affine34> world(s->parent.size());
 		for (std::size_t j = 0; j < world.size(); j++) world[j] = affine(model->getAnmMtx(int(j)));
@@ -287,6 +294,8 @@ void pc_p2_custom_unbind_all(void)
 	sModels.clear();
 	sData.clear();
 	sSkeletons.clear(); // los J3DModelData se liberan con su sección
+	sAnimCache.clear();
+	sSeen.clear();
 }
 
 bool pc_p2_custom_draw_packet(J3DMatPacket* packet)
@@ -302,13 +311,8 @@ bool pc_p2_custom_draw_packet(J3DMatPacket* packet)
 	const Skeleton* s = p ? skeleton(model->getModelData(), b->path, *p) : nullptr;
 	if (!s) return false; // sin pack válido, el modelo del juego
 	// Una vez por modelo y pasada (fotograma y cámara: en coop hay dos).
-	struct Seen {
-		unsigned frame;
-		f32 view[3][4];
-	};
-	static std::map<J3DModel*, Seen> seen;
 	const unsigned frame = pc_gfx_frame_serial();
-	Seen& last           = seen[model];
+	SeenPass& last       = sSeen[model];
 	if (last.frame == frame && std::memcmp(last.view, *j3dSys.getViewMtx(), sizeof(last.view)) == 0) return true;
 	last.frame = frame;
 	std::memcpy(last.view, *j3dSys.getViewMtx(), sizeof(last.view));

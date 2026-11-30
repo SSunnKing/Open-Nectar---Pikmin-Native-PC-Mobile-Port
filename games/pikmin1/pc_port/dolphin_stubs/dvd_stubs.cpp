@@ -48,8 +48,13 @@ BOOL DVDOpen(const char* filename, DVDFileInfo* fileInfo) {
         return FALSE;
     }
 
-    fseek(f, 0, SEEK_END);
-    fileInfo->length = ftell(f);
+    long size = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+    if (size < 0) {
+        printf("[PC Port] DVDOpen(\"%s\") -> FAILED to get size of %s\n", filename, path.c_str());
+        fclose(f);
+        return FALSE;
+    }
+    fileInfo->length = (u32)size;
     fseek(f, 0, SEEK_SET);
     fileInfo->startAddr = 0;
     
@@ -71,6 +76,7 @@ s32 DVDReadPrio(DVDFileInfo* fileInfo, void* addr, s32 length, s32 offset, s32 p
     auto it = sOpenFiles.find(fileInfo);
     if (it == sOpenFiles.end()) return -1;
     
+    if (!addr || length < 0 || offset < 0) return -1;
     FILE* f = it->second;
     fseek(f, offset, SEEK_SET);
     s32 read_bytes = fread(addr, 1, length, f);

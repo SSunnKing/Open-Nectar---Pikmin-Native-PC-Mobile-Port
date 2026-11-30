@@ -362,13 +362,22 @@ bool downloadFile(const std::string& url, const fs::path& destination, std::stri
     return true;
 }
 
+// Entrecomilla un argumento para CommandLineToArgvW: las barras finales se
+// duplican para que no escapen la comilla de cierre (p. ej. "D:\").
+static std::wstring quoteArg(const std::wstring& arg)
+{
+    std::wstring out = L"\"" + arg;
+    for (size_t i = arg.size(); i > 0 && arg[i - 1] == L'\\'; i--) out += L'\\';
+    return out + L"\"";
+}
+
 bool convertImage(const fs::path& converter, const fs::path& source,
                   const fs::path& destination, const std::function<void()>& pump, std::string& error)
 {
     // All arguments are file paths (no trailing directory separator); Windows
     // filenames cannot contain quotes. No shell interprets the command line.
-    std::wstring command = L"\"" + converter.wstring() + L"\" convert -i \""
-                         + source.wstring() + L"\" -o \"" + destination.wstring() + L"\" -f iso";
+    std::wstring command = quoteArg(converter.wstring()) + L" convert -i " + quoteArg(source.wstring())
+                         + L" -o " + quoteArg(destination.wstring()) + L" -f iso";
     STARTUPINFOW startup {};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process {};
@@ -404,8 +413,8 @@ std::wstring quotedCommand(const fs::path& program, const std::vector<std::strin
 {
     // Los argumentos que usa el launcher son números y rutas: Windows no
     // permite comillas en los nombres, así que basta con rodearlos de ellas.
-    std::wstring command = L"\"" + program.wstring() + L"\"";
-    for (const std::string& argument : arguments) command += L" \"" + fs::path(argument).wstring() + L"\"";
+    std::wstring command = quoteArg(program.wstring());
+    for (const std::string& argument : arguments) command += L" " + quoteArg(fs::path(argument).wstring());
     return command;
 }
 } // namespace

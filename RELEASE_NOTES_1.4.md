@@ -46,6 +46,8 @@ APK over the old one. **Do not uninstall first**, or your data is lost.
 * **Controller navigation:** move between the launcher's controls and press
   them with a gamepad (#325).
 * **Version label:** the version is shown next to the Open Nectar logo (#327).
+* **Windows:** a disc image or folder whose path ends in `\` (such as a
+  drive root, `D:\`) no longer breaks the disc conversion or the game launch.
 
 ## Pikmin 1
 
@@ -66,7 +68,8 @@ APK over the old one. **Do not uninstall first**, or your data is lost.
 * **Randomizer:** a ship part is no longer left on a Candypop Bud that cannot
   spawn (#328).
 * **Stability:** fixes for a sound event write past its buffer (#329) and for
-  several crashes found by compiler checks.
+  several crashes found by compiler checks, and a disc read that could write
+  past its buffer when a file's size could not be read.
 
 ## Pikmin 2
 
@@ -81,6 +84,8 @@ APK over the old one. **Do not uninstall first**, or your data is lost.
 * **Fixes:** no grey square around creatures wading in water, no dashed
   whistle rings, the far plane stays behind the camera when zooming out with
   the wheel, and the touch layout drops a duplicate charge button.
+* **Custom characters:** their per-model caches are emptied on every area
+  change, so long sessions no longer keep growing in memory.
 
 ## Map Maker
 
