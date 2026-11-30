@@ -6,6 +6,7 @@
 #include "nectar_mapcore/pack.h"
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <iterator>
 
@@ -154,6 +155,14 @@ bool importContent(const fs::path& file, const fs::path& gameDir, bool maps, std
     std::string ext = file.extension().u8string();
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     if (ext == nectar::kCharacterExtension) {
+        // Morados, blancos y Bulbmin solo existen en Pikmin 2 (el de los mapas es Pikmin).
+        nectar::CharacterFiles pack;
+        if (!nectar::readCharacterPack(file.u8string(), pack, error)) return false;
+        const std::string& t = pack.info.target;
+        if (maps && (t == nectar::kTargetPikminPurple || t == nectar::kTargetPikminWhite || t == nectar::kTargetPikminBulbmin)) {
+            error = "This Pikmin only exists in Pikmin 2; import it into Pikmin 2.";
+            return false;
+        }
         nectar::CharacterInfo info;
         if (!nectar::installCharacterPack(gameDir.u8string(), file.u8string(), info, error)) return false;
         installedName = info.name.empty() ? info.id : info.name;

@@ -12,6 +12,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -1918,19 +1919,22 @@ void App::installPack(const std::string& path)
 		say(L("Primero elige la carpeta del juego.", "Choose the game folder first."), true);
 		return;
 	}
-	nectar::CharacterInfo info;
 	std::string error;
-	// En los juegos instalados; el primero dice qué es (los de Pikmin 2 no van a Pikmin).
-	std::vector<std::string> dirs;
-	if (p1Ready_) dirs.push_back(pikmin1Dir());
-	if (p2Ready_) dirs.push_back(p2Dir_);
-	if (dirs.empty()) return;
-	if (!nectar::installCharacterPack(dirs[0], path, info, error)) {
+	// Qué es, antes de instalar: los de Pikmin 2 (morado, blanco, Bulbmin) no van a Pikmin.
+	nectar::CharacterFiles pack;
+	if (!nectar::readCharacterPack(path, pack, error)) {
 		say(std::string(L("No se pudo instalar: ", "Could not install: ")) + error, true);
 		return;
 	}
-	for (std::size_t i = 1; i < dirs.size(); i++) {
-		if (pikmin2Only(info.target) && dirs[i] == pikmin1Dir()) continue;
+	const nectar::CharacterInfo info = pack.info;
+	std::vector<std::string> dirs;
+	if (p1Ready_ && !pikmin2Only(info.target)) dirs.push_back(pikmin1Dir());
+	if (p2Ready_) dirs.push_back(p2Dir_);
+	if (dirs.empty()) {
+		say(L("Este Pikmin solo existe en Pikmin 2, que no está instalado.", "This Pikmin only exists in Pikmin 2, which is not installed."), true);
+		return;
+	}
+	for (std::size_t i = 0; i < dirs.size(); i++) {
 		nectar::CharacterInfo again;
 		if (!nectar::installCharacterPack(dirs[i], path, again, error)) {
 			say(std::string(L("No se pudo instalar: ", "Could not install: ")) + error, true);
