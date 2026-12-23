@@ -1,4 +1,5 @@
 #include "pc_p2_captains.h"
+#include "pc_host_alloc.h"
 
 #include "nectar_assets/charpack.h"
 
@@ -133,6 +134,7 @@ bool pc_p2_character_is_pikmin(int character) { return character >= 0 && charact
 
 void pc_p2_custom_characters_scan(void)
 {
+	PcHostAllocScope hostAlloc; // la lista vive más que la sección
 	sCustomScanned = true;
 	sCustom.clear();
 	// El juego corre en su carpeta (ahí están assets/ y Load/), como en Pikmin 1.

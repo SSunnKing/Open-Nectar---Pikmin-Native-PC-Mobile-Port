@@ -24,3 +24,13 @@ template <typename T> struct PcHostAllocator {
     template <typename U> bool operator==(const PcHostAllocator<U>&) const noexcept { return true; }
     template <typename U> bool operator!=(const PcHostAllocator<U>&) const noexcept { return false; }
 };
+
+// Lo mismo para memoria anidada que un allocator no alcanza (los std::string y
+// std::vector de dentro de un pack): mientras vive, operator new usa malloc.
+bool pc_host_alloc_active();
+void pc_host_alloc_set(bool active);
+struct PcHostAllocScope {
+    bool prev = pc_host_alloc_active();
+    PcHostAllocScope() { pc_host_alloc_set(true); }
+    ~PcHostAllocScope() { pc_host_alloc_set(prev); }
+};
