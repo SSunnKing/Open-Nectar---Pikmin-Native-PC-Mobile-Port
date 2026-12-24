@@ -1541,7 +1541,10 @@ static void pcFinishObject(Creature* c)
 
 // Mapas propios con generadores del juego: su caché (la que la historia guarda
 // al acabar el día) va al guardado de la misión, en el hueco de Impact Site
-// (el StageInfo de la arena). La de la historia se aparta y se devuelve.
+// (la caché solo tiene huecos para las zonas de la historia, y el StageInfo de
+// la arena es el del modo desafío). La de la historia se aparta y se devuelve.
+static const u32 kPcArenaCacheStage = STAGE_Practice;
+
 static std::vector<u8> pcGenCacheSnapshot()
 {
 	std::vector<u8> buf(GENCACHE_HEAP_SIZE + 4096);
@@ -1590,7 +1593,7 @@ static void pcMissionSaveGenCache()
 	if (!any) return;
 	const std::vector<u8> keep = pcGenCacheSnapshot();
 	generatorCache->initGame();
-	generatorCache->beginSave(flowCont.mCurrentStage->mStageIndex);
+	generatorCache->beginSave(kPcArenaCacheStage);
 	FOREACH_NODE_REUSE(Generator, generatorList->mGenListHead->mChild, gen)
 	{
 		if (gen->mCarryOverFlags & GENCARRY_SaveGenerator) generatorCache->saveGenerator(gen);
@@ -2220,6 +2223,7 @@ void GameCoreSection::initStage()
 
 	PRINT("--------------- GeneratorCache : preload start\n");
 	memStat->start("genCache");
+	u32 cacheStage = flowCont.mCurrentStage->mStageIndex;
 #if defined(PIKI_PC_PORT)
 	// Arena (VS y mapas propios): nada de la caché de la historia; en misiones,
 	// la suya de los días anteriores. La de la historia vuelve tras cargar.
@@ -2228,10 +2232,11 @@ void GameCoreSection::initStage()
 	if (pcArena) {
 		pcStoryGenCache = pcGenCacheSnapshot();
 		generatorCache->initGame();
+		cacheStage = kPcArenaCacheStage;
 		if (pc_mission_active() && !pc_mission_gen_cache().empty()) pcGenCacheRestore(pcUnhex(pc_mission_gen_cache()));
 	}
 #endif
-	const bool hasAuthoritativeStageCache = generatorCache->preload(flowCont.mCurrentStage->mStageIndex);
+	const bool hasAuthoritativeStageCache = generatorCache->preload(cacheStage);
 	memStat->end("genCache");
 	PRINT("--------------- GeneratorCache : preload done\n");
 
@@ -2533,7 +2538,7 @@ void GameCoreSection::initStage()
 	generatorList->createRamGenerators();
 
 	memStat->start("genCache");
-	generatorCache->load(flowCont.mCurrentStage->mStageIndex);
+	generatorCache->load(cacheStage);
 	memStat->end("genCache");
 #if defined(PIKI_PC_PORT)
 	if (pcArena) pcGenCacheRestore(pcStoryGenCache);
