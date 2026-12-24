@@ -661,6 +661,14 @@ if(PIKMIN2_ENABLE_PORT_LAYER)
             ${PC_PORT_DIR}/audio/pc_envelope_test.cpp
             ${PC_PORT_DIR}/audio/pc_envelope.cpp
         )
+        # Movies that are missing or damaged must end. Fake clock, no audio
+        # device, nothing drawn.
+        pikmin2_add_host_test(p2_thp_test
+            ${PC_PORT_DIR}/dolphin_stubs/pc_thp_test.cpp
+            ${PC_PORT_DIR}/dolphin_stubs/pc_thp.cpp
+        )
+        target_compile_definitions(p2_thp_test PRIVATE SDL_GetTicks=pc_thp_test_ticks)
+        target_include_directories(p2_thp_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
         pikmin2_add_host_test(p2_postprocess_test
             ${PC_PORT_DIR}/gl/pc_postprocess_test.cpp
             ${PC_PORT_DIR}/gl/pc_postprocess.cpp
