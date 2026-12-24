@@ -39,6 +39,15 @@ float pc_p2_hard_navi_damage(float base);
 int   pc_p2_hard_dope_count(int base);
 int   pc_p2_hard_single_nectar(void);
 
+/// Peso que puede pedir un tesoro. Un morado levanta 10, así que con menos de
+/// 100 Pikmin en el campo (Hard: 80) el de 1000 no se movería nunca: se pide,
+/// como mucho, el campo lleno de morados. Con 100 o más no cambia nada.
+static inline int pc_p2_liftable_weight(int weight, int fieldLimit)
+{
+	const int fullField = fieldLimit * 10;
+	return weight < fullField ? weight : fullField;
+}
+
 /// Permadeath: borra la partida en curso de la tarjeta y deja en cola el
 /// aviso "Expedition Lost" para el próximo selector de ficheros.
 void pc_p2_rules_erase_current_save(void);

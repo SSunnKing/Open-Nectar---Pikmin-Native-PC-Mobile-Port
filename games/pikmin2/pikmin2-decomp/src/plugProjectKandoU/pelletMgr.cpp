@@ -39,6 +39,9 @@
 #include "VsOtakaraName.h"
 #include "JSystem/J3D/J3DModelLoader.h"
 #include "nans.h"
+#ifdef PIKI_PC_PORT
+#include "pc_p2_rules.h"
+#endif
 
 namespace {
 struct NotOff : public Game::WPCondition {
@@ -806,6 +809,12 @@ void Pellet::onInit(CreatureInitArg* initArg)
 	if (mConfig->mParams.mMin.mData == 128) {
 		mMinCarriers = 1000;
 		mMaxCarriers = 1000;
+#ifdef PIKI_PC_PORT
+		// Port: Hard only allows 80 Pikmin out, and 80 Purple Pikmin lift 800.
+		// Scale both, so the carry speed stays the original one.
+		mMinCarriers = pc_p2_liftable_weight(mMinCarriers, PIKI_FIELD_LIMIT);
+		mMaxCarriers = mMinCarriers;
+#endif
 	}
 
 	mDynParticle = nullptr;
