@@ -1721,6 +1721,12 @@ if(PIKMIN_BUILD_TESTS)
     target_compile_options(pc_seed_landing_test PRIVATE ${NATIVE_COMPILE_OPTIONS})
     add_test(NAME pc_seed_landing_test COMMAND pc_seed_landing_test)
 
+    # Cutscene camera between two whole frames at a cut (no disc or window).
+    add_executable(pc_cine_cut_hold_test pc_port/pc_cine_cut_hold_test.cpp)
+    target_include_directories(pc_cine_cut_hold_test PRIVATE pc_port)
+    target_compile_options(pc_cine_cut_hold_test PRIVATE ${NATIVE_COMPILE_OPTIONS})
+    add_test(NAME pc_cine_cut_hold_test COMMAND pc_cine_cut_hold_test)
+
     # Breakable-wall sides stay after the sink animation (no disc or window).
     add_executable(pc_wall_sides_test pc_port/pc_wall_sides_test.cpp)
     target_include_directories(pc_wall_sides_test PRIVATE pc_port)
