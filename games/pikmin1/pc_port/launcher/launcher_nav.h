@@ -3,6 +3,8 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 
+#include <SDL.h>
+
 // Gamepad navigation for the launcher.
 //
 // Dear ImGui already moves focus from the d-pad, activates with A
@@ -16,6 +18,13 @@
 
 namespace pikmin {
 namespace launcher {
+
+// Background pad input lets a window that opens behind another one start from the
+// pad. After its first focus, a pad used elsewhere must not press Play.
+inline void launcherLimitPadToFocus(bool hasFocus)
+{
+    if (hasFocus) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
+}
 
 // 0..1 magnitudes after the SDL dead zone, matching imgui_impl_sdl2
 // (dead zone 8000, full scale 32767 / -32768). Positive Y is down, as in SDL.

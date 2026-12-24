@@ -1,5 +1,6 @@
 // Stick and d-pad mapping for launcher gamepad navigation, plus a headless
-// ImGui check that those keys move focus and activate a button. No window.
+// ImGui check that those keys move focus and activate a button, and an SDL
+// check of when the pad is heard. Nothing is shown on screen.
 #include "launcher_nav.h"
 
 #include "imgui.h"
@@ -261,8 +262,39 @@ static void testImGuiNav()
     ImGui::DestroyContext();
 }
 
+// Real SDL with a virtual pad. A hidden window never has focus.
+static void testPadFocus()
+{
+    SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
+    check(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) == 0, "SDL starts");
+    // As HubWindow::open() does.
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    SDL_Window* window = SDL_CreateWindow("pad focus", 0, 0, 64, 64, SDL_WINDOW_HIDDEN);
+    check(window != nullptr && SDL_GetKeyboardFocus() == nullptr, "a window without focus");
+    const int index = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX,
+                                                SDL_CONTROLLER_BUTTON_MAX, 0);
+    SDL_Joystick* pad = SDL_JoystickOpen(index);
+    check(pad != nullptr, "a virtual pad");
+    const auto pressed = [pad](Uint8 value) {
+        SDL_JoystickSetVirtualButton(pad, SDL_CONTROLLER_BUTTON_A, value);
+        SDL_JoystickUpdate();
+        return SDL_JoystickGetButton(pad, SDL_CONTROLLER_BUTTON_A) != 0;
+    };
+
+    launcherLimitPadToFocus(false);
+    check(pressed(1), "a launcher that never had focus starts from the pad");
+    launcherLimitPadToFocus(true);
+    check(!pressed(0), "a release still arrives without focus");
+    check(!pressed(1), "after it had focus, a press elsewhere is ignored");
+
+    SDL_JoystickClose(pad);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+}
+
 int main()
 {
+    testPadFocus();
     testAxes();
     testDirection();
     testDialogBack();
