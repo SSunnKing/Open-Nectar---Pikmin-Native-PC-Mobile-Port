@@ -6,6 +6,11 @@
 #include "JSystem/JKernel/JKRFileFinder.h"
 #include "types.h"
 
+#ifdef PIKI_PC_PORT
+// pc_dvd_open.cpp: the crash report names the archives that did not load.
+extern "C" void pc_dvd_note_archive(const char* path, bool exists);
+#endif
+
 /**
  * @note Address: N/A
  * @note Size: 0x54
@@ -49,7 +54,15 @@ JKRArchive* JKRArchive::check_mount_already(s32 entryNum, JKRHeap* pHeap)
 JKRArchive* JKRArchive::mount(const char* path, EMountMode mode, JKRHeap* heap, EMountDirection direction)
 {
 	int entryNum = DVDConvertPathToEntrynum((char*)path);
+#ifdef PIKI_PC_PORT
+	JKRArchive* archive = (entryNum < 0) ? nullptr : mount(entryNum, mode, heap, direction);
+	if (!archive) { // most callers assert without the file name
+		pc_dvd_note_archive(path, entryNum >= 0);
+	}
+	return archive;
+#else
 	return (entryNum < 0) ? nullptr : mount(entryNum, mode, heap, direction);
+#endif
 }
 
 /**
