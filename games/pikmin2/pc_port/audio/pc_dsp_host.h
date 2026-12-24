@@ -41,7 +41,8 @@ void pc_dsp_host_init(void);
  * pointers instead of keeping private copies means the coefficients can never
  * drift from the ones the decompiled code believes are in use.
  *
- * @param resampleFilter 4-tap polyphase resampling table (DSPRES_FILTER).
+ * @param resampleFilter DSPRES_FILTER: 256 coefficients of the 4-tap polyphase
+ *                       resampler, then the four 64-sample wave tables.
  * @param adpcmFilter    8 predictor pairs, Q11 (DSPADPCM_FILTER).
  */
 void pc_dsp_host_set_tables(const u32* resampleFilter, const u32* adpcmFilter);

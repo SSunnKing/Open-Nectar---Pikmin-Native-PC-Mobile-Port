@@ -65,6 +65,35 @@ enum SourceType : u16 {
 	kSourcePcm16  = 16, ///< One sample per halfword.
 };
 
+/**
+ * Waves the DSP generates itself. JASDsp::TChannel::setOscInfo (programs 0xF0
+ * and up) stores the wave number in samplesSourceType and nothing else: no
+ * sample and no length. Numbers from Dolphin's ZeldaAudioRenderer.
+ */
+enum WaveType : u16 {
+	kWaveSquare   = 0,
+	kWaveSaw      = 1,
+	kWaveSquare25 = 3,  ///< 25% duty.
+	kWaveTriangle = 4,  ///< Table 1.
+	kWaveSine     = 7,  ///< Table 0.
+	kWaveNoise1   = 11, ///< Table 2, rewritten every subframe.
+	kWaveNoise2   = 12, ///< Table 3, rewritten every subframe.
+};
+
+bool isGeneratedWave(u16 type)
+{
+	switch (type) {
+	case kWaveSquare:
+	case kWaveSaw:
+	case kWaveSquare25:
+	case kWaveTriangle:
+	case kWaveSine:
+	case kWaveNoise1:
+	case kWaveNoise2: return true;
+	default: return false;
+	}
+}
+
 /// Bus identifiers DSP_SetBusConnect writes into DSPMixerChannel::id. They are
 /// DSP DRAM addresses, spaced 0x60 apart for the six main buffers.
 enum BusId : u16 {
@@ -108,6 +137,10 @@ constexpr s32 kCenterFold = 23170; // 0.7071 in Q15.
 
 const u32* sResampleFilter = nullptr;
 const u32* sAdpcmFilter    = nullptr;
+/// One period each of sine, triangle and two noises: the four tables that
+/// follow the 256 filter coefficients in DSPRES_FILTER.
+constexpr u32 kWaveLength = 64;
+s16 sWaveTables[4][kWaveLength] = {};
 bool sReady                = false;
 bool sPlanarOutput         = false;
 u32 sActiveVoices          = 0;
@@ -242,6 +275,52 @@ s16 readPcmSample(const DSPchannel_& channel, u32 sampleIndex)
 	return static_cast<s16>(static_cast<s16>(static_cast<s8>(*at)) * 256);
 }
 
+/// One sample of a generated wave. A period is kWaveLength steps of the
+/// position; @p phase is the Q16 fraction of a step.
+s16 waveSample(u16 type, u32 position, u32 phase)
+{
+	const u32 index = position & (kWaveLength - 1);
+	switch (type) {
+	case kWaveSquare: return index < kWaveLength / 2 ? 0x4000 : -0x4000;
+	case kWaveSquare25: return index < kWaveLength / 4 ? 0x4000 : -0x4000;
+	case kWaveSaw: return static_cast<s16>((index << 10) | (phase >> 6));
+	case kWaveTriangle: return sWaveTables[1][index];
+	case kWaveNoise1: return sWaveTables[2][index];
+	case kWaveNoise2: return sWaveTables[3][index];
+	default: return sWaveTables[0][index];
+	}
+}
+
+/// The DSP rewrites both noise tables from their own last values once per
+/// subframe (same recurrence as jaudio_host.cpp).
+void updateNoiseTables()
+{
+	s16* table = sWaveTables[2];
+	s32 yn2    = table[kWaveLength - 2];
+	s32 yn1    = table[kWaveLength - 1];
+	for (u32 i = 0; i < kWaveLength; i += 2) {
+		s64 value = static_cast<s64>(yn2) * yn1 - static_cast<s64>(table[i]) * 65536;
+		yn2       = yn1;
+		yn1       = table[i];
+		table[i]  = static_cast<s16>(value >> 16);
+
+		value        = 2 * (static_cast<s64>(yn2) * yn1 + static_cast<s64>(table[i + 1]) * 65536);
+		yn2          = yn1;
+		yn1          = table[i + 1];
+		table[i + 1] = static_cast<s16>(value >> 16);
+	}
+
+	table           = sWaveTables[3];
+	yn2             = table[kWaveLength - 2];
+	yn1             = table[kWaveLength - 1];
+	const s32 start = yn1;
+	s32 step        = table[0] + static_cast<s32>((static_cast<s64>(yn1) * yn2 + static_cast<s64>(yn2) * 65536 + yn1) >> 16);
+	step            = (step & 0x1ff) | 0x2000;
+	for (u32 i = 0; i < kWaveLength; ++i) {
+		table[i] = static_cast<s16>(start + static_cast<s32>(i + 1) * step);
+	}
+}
+
 /// Per-channel decode state the voice parameter block has no room for.
 struct HostVoice {
 	s16 blockSamples[16] = { 0 };
@@ -312,8 +391,7 @@ s16 fetchSample(DSPchannel_& channel, HostVoice& voice, u32 index)
 	}
 
 	default:
-		// Oscillator and other synthetic sources are driven by the engine
-		// through useConstantSample rather than by sample memory.
+		// Not a sample format. Generated waves never get here, see waveSample.
 		return channel.constantSample;
 	}
 }
@@ -338,6 +416,12 @@ void pc_dsp_host_set_tables(const u32* resampleFilter, const u32* adpcmFilter)
 {
 	sResampleFilter = resampleFilter;
 	sAdpcmFilter    = adpcmFilter;
+	if (resampleFilter != nullptr) {
+		const u16* waves = reinterpret_cast<const u16*>(resampleFilter) + 256;
+		for (u32 i = 0; i < 4 * kWaveLength; ++i) {
+			sWaveTables[i / kWaveLength][i % kWaveLength] = static_cast<s16>(waves[i]);
+		}
+	}
 }
 
 void pc_dsp_host_set_pitch_unity(u32 unity)
@@ -462,6 +546,7 @@ void pc_dsp_host_render_frame(DSPchannel_* channels, u32 channelCount, s16* out,
 
 	sBusLeft.assign(frameSamples, 0);
 	sBusRight.assign(frameSamples, 0);
+	updateNoiseTables(); // Pikmin 2 renders one subframe per call.
 	for (FxLine& fx : sFx) {
 		if (fx.enabled) fx.input.assign(frameSamples, 0);
 	}
@@ -538,7 +623,11 @@ void pc_dsp_host_render_frame(DSPchannel_* channels, u32 channelCount, s16* out,
 		const u32 ratio = (channel.resamplingRatio != 0)
 		                      ? channel.resamplingRatio
 		                      : sPitchUnity;
-		const u32 step  = (ratio << kPhaseShift) / sPitchUnity;
+		// A generated wave moves two table steps per output sample at unity
+		// pitch. It has no end either: the length still in the block belongs to
+		// the sample that played here before, and JAS stops the voice itself.
+		const bool generated = isGeneratedWave(channel.samplesSourceType);
+		const u32 step       = ((ratio << kPhaseShift) / sPitchUnity) * (generated ? 2 : 1);
 
 		u32 position = channel.currentPosition;
 		u32 phase    = channel.currentPosFrac;
@@ -727,6 +816,8 @@ void pc_dsp_host_render_frame(DSPchannel_* channels, u32 channelCount, s16* out,
 				s32 interpolated;
 				if (channel.useConstantSample) {
 					interpolated = channel.constantSample;
+				} else if (generated) {
+					interpolated = waveSample(channel.samplesSourceType, position, phase);
 				} else {
 					// Ventana s[p-1..p+2]. Antes se leia p y p+1 por separado:
 					// al cruzar de bloque el ADPCM retrocedia y se redecodificaba
@@ -802,7 +893,7 @@ void pc_dsp_host_render_frame(DSPchannel_* channels, u32 channelCount, s16* out,
 				phase &= kPhaseOne - 1;
 
 				// Loop or finish once the source runs out.
-				if (channel.remainingLength != 0
+				if (!generated && channel.remainingLength != 0
 				    && position >= channel.remainingLength) {
 					if (channel.isLooping) {
 						// La ventana ya leyo lo posterior al final desde el
