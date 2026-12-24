@@ -22,6 +22,8 @@
 #include "Graphics.h"
 #include "Matrix4f.h"
 #include "timing/pc_render_phase.h"
+
+bool pc_netplay_session_active(void); // pc_netplay_session.cpp, or the stubs
 #endif
 
 namespace {
@@ -78,6 +80,20 @@ int pc_netplay_present_sim_pass(void)
 {
 #if defined(PIKI_PC_PORT) && !defined(PC_NETPLAY_PRESENT_HOST)
 	return (pc_netplay_present_two_pass_active() && pc_render_is_authoritative()) ? 1 : 0;
+#else
+	return 0;
+#endif
+}
+
+int pc_netplay_present_view_count(int twoPass, int simPass, int session)
+{
+	return (twoPass && (simPass || session)) ? 1 : 2;
+}
+
+int pc_netplay_present_single_view(void)
+{
+#if defined(PIKI_PC_PORT) && !defined(PC_NETPLAY_PRESENT_HOST)
+	return pc_netplay_present_view_count(pc_netplay_present_two_pass_active(), 0, pc_netplay_session_active()) == 1 ? 1 : 0;
 #else
 	return 0;
 #endif

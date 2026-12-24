@@ -2622,15 +2622,18 @@ public:
 		// Pantalla partida (PLAN_COOP fase 3): fuera de cinemáticas se dibuja
 		// el mundo dos veces, una por Olimar, cada una en su mitad y con su
 		// cámara. El estado (sonido, efectos) solo avanza en la primera pasada.
-		// Netplay: each peer draws only its local captain, full screen, with
-		// the same movie and memory-card exclusions; both captains are still
-		// simulated.
-		const bool detSingleView = pc_netplay_present_two_pass_active() && sGamecoreLive && gamecore
-		                        && gamecore->isSplitScreen() && !gameflow.mMoviePlayer->mIsActive
-		                        && !(gameflow.mDemoFlags & CinePlayerFlags::NonGameMovie) && !memcardWindow;
-		const bool splitScreen = !detSingleView && sGamecoreLive && gamecore && gamecore->isSplitScreen()
+		// Netplay: in a session each peer draws only its local captain, full
+		// screen; both captains are still simulated. Quick Save uses the same
+		// two-pass frame for two players on one screen, so its presentation
+		// pass draws both halves.
+		const bool twoCaptains = sGamecoreLive && gamecore && gamecore->isSplitScreen()
 		                      && !gameflow.mMoviePlayer->mIsActive
 		                      && !(gameflow.mDemoFlags & CinePlayerFlags::NonGameMovie) && !memcardWindow;
+		const bool detSingleView = twoCaptains && pc_netplay_present_single_view();
+		const bool splitScreen   = twoCaptains
+		                      && pc_netplay_present_view_count(pc_netplay_present_two_pass_active(), pc_netplay_present_sim_pass(),
+		                                                       detSingleView)
+		                             == 2;
 		mSplitViews = splitScreen ? 2 : 1;
 		for (int view = 0; view < mSplitViews; view++) {
 			if (sGamecoreLive && gamecore) gamecore->mRenderPass = view;

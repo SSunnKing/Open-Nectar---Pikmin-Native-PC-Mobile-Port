@@ -71,6 +71,14 @@ int main()
 	check(pc_netplay_present_two_pass_active() == 0, "host: two-pass must be off");
 	check(pc_netplay_present_sim_side() == 1, "host: single-pass side must be sim");
 	check(pc_netplay_present_sim_pass() == 0, "host: sim pass must be off");
+	check(pc_netplay_present_single_view() == 0, "host: single view must be off");
+
+	// Two captains: two-pass without a session is Quick Save on one screen.
+	check(pc_netplay_present_view_count(0, 0, 0) == 2, "local co-op must draw two views");
+	check(pc_netplay_present_view_count(1, 0, 0) == 2, "local co-op with Quick Save must draw two views");
+	check(pc_netplay_present_view_count(1, 1, 0) == 1, "the sim pass must step the world once");
+	check(pc_netplay_present_view_count(1, 0, 1) == 1, "a session must show one captain");
+	check(pc_netplay_present_view_count(1, 1, 1) == 1, "a session's sim pass must step the world once");
 
 	// Local player parses PIKMIN_NETPLAY_LOCAL_PLAYER=0|1, default 0.
 	pc_netplay_present_reset_local_player();
