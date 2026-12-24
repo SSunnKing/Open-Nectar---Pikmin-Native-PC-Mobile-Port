@@ -731,6 +731,9 @@ if(PIKMIN2_ENABLE_PORT_LAYER)
         pikmin2_add_host_test(p2_mesh_arena_test
             ${PC_PORT_DIR}/gl/pc_mesh_arena_test.cpp
         )
+
+        # The same lighting the game compiles, not the fallback branch of the header.
+        target_compile_definitions(p2_tev_shader_test PRIVATE PIKMIN2_GX_LIGHT_ATTN=1)
         pikmin2_add_host_test(p2_gx_vertex_decode_test
             ${PC_PORT_DIR}/gl/pc_gx_vertex_decode_test.cpp
         )

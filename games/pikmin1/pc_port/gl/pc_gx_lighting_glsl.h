@@ -1,6 +1,21 @@
 #ifndef PC_GX_LIGHTING_GLSL_H
 #define PC_GX_LIGHTING_GLSL_H
 
+// One loop per channel, written against that channel's uniforms. GLSL copies an
+// array parameter on every call, and PowerVR's compiler has crashed on them.
+#define PC_GX_LIGHT_LOOP(NAME, COUNT, SET) \
+    "vec3 " NAME "(vec3 N, vec4 wp) {\n" \
+    "    vec3 sum = vec3(0.0);\n" \
+    "    for (int i = 0; i < " COUNT "; i++) {\n" \
+    "        vec3 Ld = uLightPos" SET "[i].xyz - wp.xyz;\n" \
+    "        float dist = length(Ld);\n" \
+    "        vec3 L = Ld / max(dist, 0.001);\n" \
+    "        float diff = max(dot(N, L), 0.0) * gxAttn(L, dist, uLightK" SET "[i], uLightDir" SET "[i], uLightA" SET "[i]);\n" \
+    "        sum += diff * uLightColor" SET "[i].rgb;\n" \
+    "    }\n" \
+    "    return sum;\n" \
+    "}\n"
+
 // Ecuación de iluminación de GX (canales 0 y 1, difusa con atenuación de foco
 // y distancia y especular como cociente de cuadráticas), compartida por el
 // shader de vértices (modo original, por vértice) y por los de fragmento
@@ -53,17 +68,8 @@ static const char* kGxLightingGlsl =
     "    float dat = k.x + k.y * dist + k.z * dist * dist;\n"
     "    return (dat > 1e-5) ? max(aat, 0.0) / dat : 0.0;\n"
     "}\n"
-    "vec3 gxDoLights(vec3 N, vec4 wp, int n, vec4 lp[4], vec4 lc[4], vec4 lk[4], vec4 ld[4], vec4 la[4]) {\n"
-    "    vec3 sum = vec3(0.0);\n"
-    "    for (int i = 0; i < n; i++) {\n"
-    "        vec3 Ld = lp[i].xyz - wp.xyz;\n"
-    "        float dist = length(Ld);\n"
-    "        vec3 L = Ld / max(dist, 0.001);\n"
-    "        float diff = max(dot(N, L), 0.0) * gxAttn(L, dist, lk[i], ld[i], la[i]);\n"
-    "        sum += diff * lc[i].rgb;\n"
-    "    }\n"
-    "    return sum;\n"
-    "}\n"
+    PC_GX_LIGHT_LOOP("gxDoLights0", "uNumLights", "")
+    PC_GX_LIGHT_LOOP("gxDoLights1", "uNumLights1", "1")
     // Alfa del canal 0 (GX_ALPHA0): misma ecuación con el alfa de las luces
     // y del ambiente. Sin ella, el agua y el casco de Olimar salían con el
     // alfa del material tal cual, más opacos que en GameCube.
@@ -87,7 +93,7 @@ static const char* kGxLightingGlsl =
     // el color base tal cual).
     "vec3 gxLit0(vec3 N, vec4 wp) {\n"
     "    if (uChan0En == 0) return vec3(-1.0);\n"
-    "    return clamp(uAmbColor.rgb + gxDoLights(N, wp, uNumLights, uLightPos, uLightColor, uLightK, uLightDir, uLightA), 0.0, 1.0);\n"
+    "    return clamp(uAmbColor.rgb + gxDoLights0(N, wp), 0.0, 1.0);\n"
     "}\n"
     // Canal 1: ambiente + difusa o, con GX_AF_SPEC (0), especular GX: cociente
     // de dos cuadráticas en N.H (ángulo entre distancia).
@@ -102,9 +108,10 @@ static const char* kGxLightingGlsl =
     "        float att = (den > 1e-5) ? clamp(num / den, 0.0, 1.0) : 0.0;\n"
     "        spec1 = att * uLightColor1[0].rgb;\n"
     "    }\n"
-    "    vec3 diffuse1 = (uChan1AttnFn == 0) ? vec3(0.0) : gxDoLights(N, wp, uNumLights1, uLightPos1, uLightColor1, uLightK1, uLightDir1, uLightA1);\n"
+    "    vec3 diffuse1 = (uChan1AttnFn == 0) ? vec3(0.0) : gxDoLights1(N, wp);\n"
     "    return clamp(uAmbColor1.rgb + diffuse1 + spec1, 0.0, 1.0);\n"
     "}\n";
+#undef PC_GX_LIGHT_LOOP
 
 // Fragmento: entradas y selector por píxel. Con uPerPixel a 0 se usa el
 // valor interpolado del vértice (vLit*), es decir, el aspecto original.

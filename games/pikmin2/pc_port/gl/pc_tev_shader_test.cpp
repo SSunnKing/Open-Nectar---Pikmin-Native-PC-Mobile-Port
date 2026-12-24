@@ -257,6 +257,19 @@ void test_output_registers_are_independent()
 	check(contains(source, "prev.a = aResult;"), "alpha writes its own register");
 }
 
+// GLSL copies an array parameter on every call, and PowerVR's compiler has crashed
+// on them, so the lighting loops read the uniform arrays directly.
+void test_lighting_takes_no_array_parameters()
+{
+	const std::string source = pc_tev_build_fragment_source(modulate_key());
+	bool onlyUniforms = true;
+	for (size_t at = source.find("[4]"); at != std::string::npos; at = source.find("[4]", at + 1)) {
+		const size_t lineStart = source.rfind('\n', at) + 1;
+		if (source.compare(lineStart, 8, "uniform ") != 0) onlyUniforms = false;
+	}
+	check(onlyUniforms, "light arrays are uniforms, never parameters or locals");
+}
+
 // The wiring feeds specialised programs through the same uniform upload path
 // as the ubershader, relying on absent uniforms resolving to location -1 and
 // their writes being ignored. That only holds while every generated uniform
@@ -376,6 +389,7 @@ int main()
 		check(!contains(src, "precision highp"), "desktop emits no ES precision qualifiers");
 #endif
 	}
+	test_lighting_takes_no_array_parameters();
 	test_uniform_names_are_a_subset_of_the_ubershader();
 	test_determinism();
 	test_unused_stage_tail_is_ignored();

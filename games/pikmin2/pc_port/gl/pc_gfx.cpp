@@ -2859,7 +2859,7 @@ static const std::string& fragment_shader_source() {
     static const std::string src = std::string(fShaderHead) + kGxLightingGlsl + kGxLightingFragGlsl + fShaderTail;
     return src;
 }
-static const char* fShaderSrc = nullptr; // se rellena en pc_gfx_init (fragment_shader_source)
+static const char* fShaderSrc = nullptr; // se rellena en build_ubershader (fragment_shader_source)
 
 static int sRenderResolutionW = 0, sRenderResolutionH = 0;
 
@@ -3430,6 +3430,99 @@ static void mesh_arena_init() {
     if (!sMeshArenaReady) sMeshDecodeCacheEnabled = false;
 }
 
+extern "C" char pc_crash_note[512];
+
+// A crash inside the driver's own shader compiler has no symbols, so the crash
+// report names the GPU and the shader it was building.
+struct ShaderBuildNote {
+    explicit ShaderBuildNote(const char* what) {
+        if (pc_crash_note[0]) return;
+        const char* gpu = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+        const char* driver = reinterpret_cast<const char*>(glGetString(GL_VERSION));
+        snprintf(pc_crash_note, sizeof(pc_crash_note), "building the %s on %s, %s", what,
+                 gpu ? gpu : "unknown GPU", driver ? driver : "unknown driver");
+    }
+    // Another thread may have panicked in the meantime: its reason stays.
+    ~ShaderBuildNote() {
+        if (strncmp(pc_crash_note, "building the ", 13) == 0) pc_crash_note[0] = 0;
+    }
+};
+
+static bool check_shader(GLuint shader, const char* name, const char* src) {
+    GLint status = 0;
+    if (glGetShaderiv_ptr) glGetShaderiv_ptr(shader, GL_COMPILE_STATUS, &status);
+    if (status != GL_TRUE) {
+        char log[4096] = { 0 };
+        if (glGetShaderInfoLog_ptr) glGetShaderInfoLog_ptr(shader, sizeof(log), NULL, log);
+        printf("[PC Port Shader Error] %s failed to compile:\n%s\n", name, log);
+        // Con número de línea, para casar el error del driver con el
+        // fuente (los drivers móviles son más estrictos que Mesa).
+        int line = 1;
+        printf("%4d: ", line);
+        for (const char* c = src; *c; ++c) {
+            putchar(*c);
+            if (*c == '\n' && c[1]) printf("%4d: ", ++line);
+        }
+        printf("\n");
+        return false;
+    }
+    return true;
+}
+
+// The ubershader is only the fallback for a specialised program, so most sessions
+// never draw with it. It is also the largest shader here, so it is built the
+// first time a draw needs it instead of at every start.
+static void build_ubershader() {
+    if (sShaderProgram) return;
+    // A draw runs with a section heap current, and the static source must outlive it.
+    PcGfxHostAllocScope hostAllocScope;
+    const ShaderBuildNote note("fallback fragment shader");
+    fShaderSrc = fragment_shader_source().c_str();
+    const uint64_t uberKey = program_binary_key(vShaderSrc, fShaderSrc);
+    bool uberFromBinary = false;
+    if (sProgramBinaryReady) {
+        sShaderProgram = glCreateProgram_ptr();
+        bind_fixed_attrib_locations(sShaderProgram);
+        uberFromBinary = program_binary_load(sShaderProgram, uberKey);
+        if (!uberFromBinary) { glDeleteProgram_ptr(sShaderProgram); sShaderProgram = 0; }
+        else printf("[PC Port] Ubershader loaded from binary cache\n");
+    }
+    if (!uberFromBinary) {
+        GLuint fs = glCreateShader_ptr(GL_FRAGMENT_SHADER);
+        glShaderSource_ptr(fs, 1, &fShaderSrc, NULL);
+        glCompileShader_ptr(fs);
+        if (!check_shader(fs, "fragment shader", fShaderSrc)) {
+            printf("[PC Port Error] Shader compilation failed - rendering will be broken!\n");
+        }
+        sShaderProgram = glCreateProgram_ptr();
+        glAttachShader_ptr(sShaderProgram, sSharedVertexShader);
+        glAttachShader_ptr(sShaderProgram, fs);
+        bind_fixed_attrib_locations(sShaderProgram);
+        if (sProgramBinaryReady && glProgramParameteri_ptr) {
+            glProgramParameteri_ptr(sShaderProgram, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+            glGetError();
+        }
+        glLinkProgram_ptr(sShaderProgram);
+        glDeleteShader_ptr(fs);
+    }
+    {
+        GLint status = 0;
+        if (glGetProgramiv_ptr) glGetProgramiv_ptr(sShaderProgram, GL_LINK_STATUS, &status);
+        if (status != GL_TRUE) {
+            char log[4096] = { 0 };
+            if (glGetProgramInfoLog_ptr) glGetProgramInfoLog_ptr(sShaderProgram, sizeof(log), NULL, log);
+            printf("[PC Port Shader Error] Program link failed:\n%s\n", log);
+        } else {
+            printf("[PC Port] TEV evaluator shaders compiled and linked OK\n");
+            if (!uberFromBinary) program_binary_store(sShaderProgram, uberKey);
+        }
+    }
+
+    gl_error_checkpoint("ubershader link");
+    query_program_locations(sShaderProgram, sUberLocations);
+    gl_error_checkpoint("ubershader uniform locations");
+}
+
 void pc_gfx_init(void) {
     // GXInit runs from JFWSystem::init with the JKR system heap current: the
     // static shader sources, program-cache paths and GL caches built here live
@@ -3516,91 +3609,20 @@ void pc_gfx_init(void) {
         return;
     }
 
-    // Compile Shaders
+    // The vertex shader is identical for every program, so it is compiled once
+    // here and reused when linking them. The fragment side is built on demand.
     GLuint vs = glCreateShader_ptr(GL_VERTEX_SHADER);
     vShaderSrc = vertex_shader_source().c_str();
-    fShaderSrc = fragment_shader_source().c_str();
-    glShaderSource_ptr(vs, 1, &vShaderSrc, NULL);
-    glCompileShader_ptr(vs);
-
-    program_binary_init();
-    const uint64_t uberKey = program_binary_key(vShaderSrc, fShaderSrc);
-    bool uberFromBinary = false;
-    if (sProgramBinaryReady) {
-        sShaderProgram = glCreateProgram_ptr();
-        bind_fixed_attrib_locations(sShaderProgram);
-        uberFromBinary = program_binary_load(sShaderProgram, uberKey);
-        if (!uberFromBinary) { glDeleteProgram_ptr(sShaderProgram); sShaderProgram = 0; }
-        else printf("[PC Port] Ubershader loaded from binary cache\n");
-    }
-
-    GLuint fs = glCreateShader_ptr(GL_FRAGMENT_SHADER);
-    if (!uberFromBinary) {
-        glShaderSource_ptr(fs, 1, &fShaderSrc, NULL);
-        glCompileShader_ptr(fs);
-    }
-
-    // Report shader compile errors
-    auto checkShader = [&](GLuint shader, const char* name) {
-        GLint status = 0;
-        if (glGetShaderiv_ptr) glGetShaderiv_ptr(shader, GL_COMPILE_STATUS, &status);
-        if (status != GL_TRUE) {
-            char log[4096] = { 0 };
-            if (glGetShaderInfoLog_ptr) glGetShaderInfoLog_ptr(shader, sizeof(log), NULL, log);
-            printf("[PC Port Shader Error] %s failed to compile:\n%s\n", name, log);
-            // Con número de línea, para casar el error del driver con el
-            // fuente (los drivers móviles son más estrictos que Mesa).
-            const char* src = (shader == vs) ? vShaderSrc : fShaderSrc;
-            int line = 1;
-            printf("%4d: ", line);
-            for (const char* c = src; *c; ++c) {
-                putchar(*c);
-                if (*c == '\n' && c[1]) printf("%4d: ", ++line);
-            }
-            printf("\n");
-            return false;
-        }
-        return true;
-    };
-    bool vsOk = checkShader(vs, "vertex shader");
-    bool fsOk = uberFromBinary || checkShader(fs, "fragment shader");
-    if (!vsOk || !fsOk) {
-        printf("[PC Port Error] Shader compilation failed - rendering will be broken!\n");
-    }
-
-    if (!uberFromBinary) {
-        sShaderProgram = glCreateProgram_ptr();
-        glAttachShader_ptr(sShaderProgram, vs);
-        glAttachShader_ptr(sShaderProgram, fs);
-        bind_fixed_attrib_locations(sShaderProgram);
-        if (sProgramBinaryReady && glProgramParameteri_ptr) {
-            glProgramParameteri_ptr(sShaderProgram, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
-            glGetError();
-        }
-        glLinkProgram_ptr(sShaderProgram);
-    }
-
     {
-        GLint status = 0;
-        if (glGetProgramiv_ptr) glGetProgramiv_ptr(sShaderProgram, GL_LINK_STATUS, &status);
-        if (status != GL_TRUE) {
-            char log[4096] = { 0 };
-            if (glGetProgramInfoLog_ptr) glGetProgramInfoLog_ptr(sShaderProgram, sizeof(log), NULL, log);
-            printf("[PC Port Shader Error] Program link failed:\n%s\n", log);
-        } else {
-            printf("[PC Port] TEV evaluator shaders compiled and linked OK\n");
-            if (!uberFromBinary) program_binary_store(sShaderProgram, uberKey);
+        const ShaderBuildNote note("vertex shader");
+        glShaderSource_ptr(vs, 1, &vShaderSrc, NULL);
+        glCompileShader_ptr(vs);
+        if (!check_shader(vs, "vertex shader", vShaderSrc)) {
+            printf("[PC Port Error] Shader compilation failed - rendering will be broken!\n");
         }
     }
-
-    gl_error_checkpoint("ubershader link");
-    query_program_locations(sShaderProgram, sLoc);
-    gl_error_checkpoint("ubershader uniform locations");
-    sUberLocations = sLoc;
-    sCurrentProgram = sShaderProgram;
-    // The vertex shader is identical for every specialised program, so it is
-    // compiled once here and reused when linking them.
     sSharedVertexShader = vs;
+    program_binary_init();
 
     gl_error_checkpoint("shader setup");
     // Core OpenGL requires every vertex attribute definition and draw to have
@@ -8270,6 +8292,7 @@ static GLuint compile_specialised_program(const PcTevShaderKey& key) {
         glDeleteProgram_ptr(program);
     }
 
+    const ShaderBuildNote note("material shader");
     GLuint fragment = glCreateShader_ptr(GL_FRAGMENT_SHADER);
     glShaderSource_ptr(fragment, 1, &sourcePtr, nullptr);
     glCompileShader_ptr(fragment);
@@ -8332,6 +8355,7 @@ static void use_program_for_current_state() {
     state_touched();
     if (!sSpecialiseShaders || sSpecialiseFailed
         || int(sNumTevStages) > sSpecialiseMaxStages) {
+        build_ubershader();
         if (sCurrentProgram != sShaderProgram) {
             glUseProgram_ptr(sShaderProgram);
             select_uniform_cache(sShaderProgram);
@@ -8378,6 +8402,7 @@ static void use_program_for_current_state() {
         sSpecialiseFailed = true;
         sLastTevKeyValid = false;
         fprintf(stderr, "[PC GX] Falling back to the TEV ubershader for the rest of the session.\n");
+        build_ubershader();
         glUseProgram_ptr(sShaderProgram);
         select_uniform_cache(sShaderProgram);
         sCurrentProgram = sShaderProgram;
@@ -10205,19 +10230,19 @@ static void pc_gfx_end_impl(void) {
             }
             printf("[PC Port] GL Error: %s\n", errStr);
         }
-        // Check shader program
-        GLint linkStatus;
-        glGetProgramiv_ptr(sShaderProgram, GL_LINK_STATUS, &linkStatus);
+        // Check the program this draw used
+        GLint linkStatus = 0;
+        glGetProgramiv_ptr(sCurrentProgram, GL_LINK_STATUS, &linkStatus);
         if (!linkStatus) {
-            char log[4096];
+            char log[4096] = { 0 };
             if (glGetProgramInfoLog_ptr) {
-                glGetProgramInfoLog_ptr(sShaderProgram, sizeof(log), NULL, log);
+                glGetProgramInfoLog_ptr(sCurrentProgram, sizeof(log), NULL, log);
             }
             printf("[PC Port] Shader link error: %s\n", log);
         }
         // Check active uniforms
         GLint numUniforms = 0;
-        glGetProgramiv_ptr(sShaderProgram, GL_ACTIVE_UNIFORMS, &numUniforms);
+        glGetProgramiv_ptr(sCurrentProgram, GL_ACTIVE_UNIFORMS, &numUniforms);
         printf("[PC Port] Active uniforms: %d\n", numUniforms);
         for (int i = 0; i < numUniforms; i++) {
             char name[256];
@@ -10225,7 +10250,7 @@ static void pc_gfx_end_impl(void) {
             GLint size;
             GLenum type = 0;
             if (glGetActiveUniform_ptr) {
-                glGetActiveUniform_ptr(sShaderProgram, i, sizeof(name), &length, &size, &type, name);
+                glGetActiveUniform_ptr(sCurrentProgram, i, sizeof(name), &length, &size, &type, name);
             } else {
                 name[0] = '\0';
             }
