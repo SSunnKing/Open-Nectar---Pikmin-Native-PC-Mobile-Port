@@ -74,6 +74,7 @@ using PcGfxHostVector = std::vector<Value, PcGfxHostAllocator<Value>>;
 #include "../timing/pc_render_packet.h"
 #include "pc_tev_shader.h"
 #include "pc_gx_lighting_glsl.h"
+#include "pc_gx_texgen.h"
 #include "pc_postprocess.h"
 #include "pc_present_path.h"
 #include "pc_texpack.h"
@@ -2451,7 +2452,7 @@ static const char* vShaderHead =
     "uniform vec4 uPosPalette[63];\n"
     "uniform vec4 uNrmPalette[63];\n"
     "out float vLitA0;\n"
-    "uniform int uTcMode[8];\n"      // 0=direct uv, 1=position, 2=normal
+    "uniform int uTcMode[8];\n"      // 0=direct uv, 1=position, 2=normal, 18=eye-space position
     "uniform mat4 uTcMtx[8];\n"
     "uniform int uTcProj;\n"        // bit per slot: MTX3x4 texgen (STQ, divide by q)
     // Dual tex: matriz de post-transformación (filas) de las generaciones
@@ -2490,15 +2491,18 @@ static const char* vShaderTail =
     "    if (index == 3) return aTexCoord3;\n"
     "    return aTexCoord3;\n"
     "}\n"
+    PC_GX_TEXGEN_READS_EYE_POS_GLSL
     // nrm is the OBJECT-space normal, not the lit one. GX feeds texgen from the
     // raw vertex attribute, and the texgen matrix the game loads for the
     // environment map already carries the modelview rotation (dgxGraphics
     // useMatrixQuick). Passing the transformed normal rotates it twice and
     // pushes the sphere-map coordinates off the useful range, which is what
     // made the gloss on Olimar, the pellets and the ship disappear.
-    "vec3 genTc(int slot, vec4 viewPos, vec3 nrm, vec2 uvIn, vec2 tc0, vec2 tc1, vec2 tc2, vec2 tc3, int vIdx) {\n"
+    "vec3 genTc(int slot, vec4 viewPos, vec4 eyePos, vec3 nrm, vec2 uvIn, vec2 tc0, vec2 tc1, vec2 tc2, vec2 tc3, int vIdx) {\n"
     "    int mode = uTcMode[slot];\n"
     "    if (mode == 0) return vec3(uvIn, 1.0);\n"
+    "    bool readsEyePos = gxTexgenReadsEyePos(mode, vIdx);\n"
+    "    if (mode == 18) mode = 1;\n"
     // CPU-baked JPA screen coordinates retain Q through interpolation.
     // Q is -view Z for this narrowly identified projection; reconstruct S/T
     // before rasterization and let the fragment shader perform the divide.
@@ -2512,14 +2516,18 @@ static const char* vShaderTail =
     // la normal ya vienen transformadas por la matriz de su hueso, que es la
     // que J3D carga como matriz de textura del reflejo (sTexMtxLoadType 0x2000).
     "    if (vIdx >= 30 && vIdx <= 57) {\n"
-    // Excepto la proyección a pantalla (STQ desde la posición, el cuerpo del
-    // Waterwraith): su matriz no es la del hueso sino la de la cámara, y la
-    // posición ya está en espacio de cámara, así que se aplica tal cual.
+    // Excepto la proyección a pantalla (STQ desde la posición): su matriz no es
+    // la del hueso sino la de la cámara, y la posición ya está en espacio de
+    // cámara, así que se aplica tal cual.
     "        if (uUsePalette == 0 && (mode == 1 || mode == 2)) { if (((uTcProj >> slot) & 1) == 0) r = vec4(src.xyz, 1.0); }\n"
     "#ifdef PC_TEX_PALETTE\n"
     "        else { int b = vIdx - 30; r = vec4(dot(uTexPalette[b], src), dot(uTexPalette[b + 1], src), dot(uTexPalette[b + 2], src), 1.0); }\n"
     "#endif\n"
     "    }\n"
+    // Matriz de posición en vez de textura (el cuerpo del Waterwraith): en la
+    // malla residente el atributo sigue en espacio de hueso, y usarlo tal cual
+    // leía otra parte de la captura de pantalla.
+    "    if (readsEyePos) r = eyePos;\n"
     // Dual tex: normalizar (si toca) y la matriz de post-transformación.
     "    if (slot < 4 && ((uTcPostOn >> slot) & 1) != 0) {\n"
     "        vec3 x = r.xyz;\n"
@@ -2554,10 +2562,10 @@ static const char* vShaderTail =
     "    int ti0 = int(mod(aTexMtxPacked, 128.0) + 0.5) - 1;\n"
     "    int ti1 = int(mod(floor(aTexMtxPacked / 128.0), 128.0) + 0.5) - 1;\n"
     "    int ti2 = int(floor(aTexMtxPacked / 16384.0) + 0.5) - 1;\n"
-    "    vec3 g0 = genTc(0, aPos4, aNormal, aTexCoord0, vec2(0.0), vec2(0.0), vec2(0.0), vec2(0.0), ti0);\n"
-    "    vec3 g1 = genTc(1, aPos4, aNormal, aTexCoord1, g0.xy, vec2(0.0), vec2(0.0), vec2(0.0), ti1);\n"
-    "    vec3 g2 = genTc(2, aPos4, aNormal, aTexCoord2, g0.xy, g1.xy, vec2(0.0), vec2(0.0), ti2);\n"
-    "    vec3 g3 = genTc(3, aPos4, aNormal, aTexCoord3, g0.xy, g1.xy, g2.xy, vec2(0.0), -1);\n"
+    "    vec3 g0 = genTc(0, aPos4, worldPos, aNormal, aTexCoord0, vec2(0.0), vec2(0.0), vec2(0.0), vec2(0.0), ti0);\n"
+    "    vec3 g1 = genTc(1, aPos4, worldPos, aNormal, aTexCoord1, g0.xy, vec2(0.0), vec2(0.0), vec2(0.0), ti1);\n"
+    "    vec3 g2 = genTc(2, aPos4, worldPos, aNormal, aTexCoord2, g0.xy, g1.xy, vec2(0.0), vec2(0.0), ti2);\n"
+    "    vec3 g3 = genTc(3, aPos4, worldPos, aNormal, aTexCoord3, g0.xy, g1.xy, g2.xy, vec2(0.0), -1);\n"
     "    vec2 tc0 = g0.xy, tc1 = g1.xy, tc2 = g2.xy, tc3 = g3.xy;\n"
     "    vTcQ = vec4(g0.z, g1.z, g2.z, g3.z);\n"
     "    vTexCoord0 = tc0;\n"
@@ -10003,7 +10011,7 @@ static void apply_draw_state(bool profilingSubmit, double stateT0) {
             tcProj |= 1 << slot;
         if (slot < 8 && sTexCoordGen[slot].active) {
             GXTexGenSrc src = static_cast<GXTexGenSrc>(sTexCoordGen[slot].src);
-            if (src == GX_TG_POS) mode = 1;
+            if (src == GX_TG_POS) mode = pc_gx_pos_texgen_mode(sTexCoordGen[slot].mtxIdx);
             else if (src == GX_TG_NRM) mode = 2;
             else if (src >= GX_TG_TEX0 && src <= GX_TG_TEX7)
                 mode = 3 + int(src - GX_TG_TEX0);
