@@ -1650,6 +1650,16 @@ if(PIKMIN_BUILD_TESTS)
     target_compile_options(pc_text_window_press_test PRIVATE ${NATIVE_COMPILE_OPTIONS})
     add_test(NAME pc_text_window_press_test COMMAND pc_text_window_press_test)
 
+    # Where the game log goes on Windows: launcher, pipe or terminal
+    if(WIN32)
+        add_executable(pc_crash_log_test pc_port/pc_crash_log_test.cpp pc_port/pc_crash.cpp)
+        target_include_directories(pc_crash_log_test PRIVATE pc_port)
+        target_compile_options(pc_crash_log_test PRIVATE ${NATIVE_COMPILE_OPTIONS})
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/pc_crash_log_test_run")
+        add_test(NAME pc_crash_log_test COMMAND pc_crash_log_test
+            WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/pc_crash_log_test_run")
+    endif()
+
     # Permadeath save block (no game needed)
     add_executable(pc_permadeath_test pc_port/pc_permadeath_test.cpp pc_port/pc_permadeath.cpp src/sysCommon/stream.cpp src/sysCommon/string.cpp)
     target_include_directories(pc_permadeath_test PRIVATE pc_port include)

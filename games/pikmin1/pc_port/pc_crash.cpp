@@ -341,12 +341,13 @@ void pc_install_crash_handler()
 	if (launcher && wcslen(launcher) < 1024) wcscpy(sPcCrashLauncher, launcher);
 	if (!_wfullpath(sPcCrashPath, L"pikmin_crash.log", 1024)) sPcCrashPath[0] = 0;
 
-	// Sin consola (abierto desde el launcher) la salida se perdería: va a
-	// pikmin.log. Si stdout ya es una tubería o un archivo (el launcher lee así
-	// --settings-dump), se respeta.
-	const DWORD outType    = GetFileType(GetStdHandle(STD_OUTPUT_HANDLE));
-	const bool outCaptured = outType == FILE_TYPE_PIPE || outType == FILE_TYPE_DISK;
-	if ((GetConsoleWindow() == nullptr && !outCaptured) || std::getenv("PIKMIN_LOG_TO_FILE")) {
+	// nectar.exe es de consola: si lo abre el launcher, Windows le crea una que
+	// se cierra con el juego. Desde el launcher o sin consola, la salida va a
+	// pikmin.log. Una tubería o un archivo (--settings-dump) se respetan.
+	const DWORD outType     = GetFileType(GetStdHandle(STD_OUTPUT_HANDLE));
+	const bool outCaptured  = outType == FILE_TYPE_PIPE || outType == FILE_TYPE_DISK;
+	const bool fromLauncher = launcher && launcher[0];
+	if (((fromLauncher || GetConsoleWindow() == nullptr) && !outCaptured) || std::getenv("PIKMIN_LOG_TO_FILE")) {
 		if (freopen(kPcLogFile, "w", stdout)) {
 			_dup2(_fileno(stdout), _fileno(stderr));
 			setvbuf(stdout, NULL, _IONBF, 0);
