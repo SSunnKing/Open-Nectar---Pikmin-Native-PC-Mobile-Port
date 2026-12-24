@@ -684,6 +684,10 @@ if(PIKMIN2_ENABLE_PORT_LAYER)
         pikmin2_add_host_test(p2_gx_vertex_decode_test
             ${PC_PORT_DIR}/gl/pc_gx_vertex_decode_test.cpp
         )
+        # How the finished frame reaches the window (same test as Pikmin 1)
+        pikmin2_add_host_test(p2_present_path_test
+            ${CMAKE_CURRENT_SOURCE_DIR}/../pikmin1/pc_port/gl/pc_present_path_test.cpp
+        )
         pikmin2_add_host_test(p2_mtx_interp_test
             ${PC_PORT_DIR}/timing/pc_mtx_interp_test.cpp
         )
