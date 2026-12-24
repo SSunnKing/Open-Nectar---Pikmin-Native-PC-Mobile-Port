@@ -1673,6 +1673,15 @@ if(PIKMIN_BUILD_TESTS)
     target_compile_options(pc_effect_slots_test PRIVATE ${NATIVE_COMPILE_OPTIONS})
     add_test(NAME pc_effect_slots_test COMMAND pc_effect_slots_test)
 
+    # Day report graph: one line per Pikmin colour, in that colour (no disc or window)
+    add_executable(pc_population_graph_test
+        pc_port/pc_population_graph_test.cpp
+        src/plugPikiOgawa/ogGraph.cpp)
+    target_include_directories(pc_population_graph_test BEFORE PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/pc_port/population_graph_stubs)
+    target_compile_options(pc_population_graph_test PRIVATE ${NATIVE_COMPILE_OPTIONS})
+    add_test(NAME pc_population_graph_test COMMAND pc_population_graph_test)
+
     # Touch control layer: simulated fingers in, PAD_* buttons and stick out.
     # Renderer, window and settings are stubbed (tests/pc_touch_test_stubs.cpp),
     # so it needs no GPU, window or art. The layer is only built with
