@@ -148,6 +148,7 @@ void JUTException::errorHandler(OSError error, OSContext* context, u32 p3, u32 p
 // Motivo del último abort(): el gestor de crash (pc_main.cpp) lo copia al informe.
 extern "C" {
 char pc_crash_note[512];
+const char* pc_dvd_failure(void); // pc_dvd_open.cpp
 }
 #endif
 
@@ -159,10 +160,13 @@ void JUTException::panic_f_va(const char* fileName, int lineNumber, const char* 
 	// No IPL framebuffer / XFB on PC. Printing to the GameCube exception
 	// console then suspending would race createFB() (which truncates arena
 	// pointers to u32 on LP64 and SEGVs). Surface the assert and stop cleanly.
-	fprintf(stderr, "[PC Port] PANIC: %s in \"%s\" on line %d\n", buffer, fileName, lineNumber);
+	// Most asserts on a file that did not load do not name it.
+	const char* failure = pc_dvd_failure();
+	const char* label   = failure[0] ? "\nlast file not loaded: " : "";
+	fprintf(stderr, "[PC Port] PANIC: %s in \"%s\" on line %d%s%s\n", buffer, fileName, lineNumber, label, failure);
 	fflush(stderr);
-	snprintf(pc_crash_note, sizeof(pc_crash_note), "PANIC %s in %s:%d", buffer, fileName, lineNumber);
-	printf("[PC Port] PANIC: %s in \"%s\" on line %d\n", buffer, fileName, lineNumber);
+	snprintf(pc_crash_note, sizeof(pc_crash_note), "PANIC %s in %s:%d%s%s", buffer, fileName, lineNumber, label, failure);
+	printf("[PC Port] PANIC: %s in \"%s\" on line %d%s%s\n", buffer, fileName, lineNumber, label, failure);
 	fflush(stdout);
 	abort();
 #endif

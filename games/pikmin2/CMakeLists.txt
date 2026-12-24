@@ -410,6 +410,7 @@ if(PIKMIN2_ENABLE_PORT_LAYER)
         ${PC_PORT_DIR}/pc_livesplit.cpp
         ${PC_PORT_DIR}/dolphin_stubs/p2_gx_stubs.cpp
         ${PC_PORT_DIR}/dolphin_stubs/p2_os_host.cpp
+        ${PC_PORT_DIR}/dolphin_stubs/pc_dvd_open.cpp
         ${PC_PORT_DIR}/dolphin_stubs/pc_thp.cpp
         ${PC_PORT_DIR}/dolphin_stubs/card_stubs.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/../pikmin1/pc_port/dolphin_stubs/pc_card_save_root.cpp
@@ -629,6 +630,34 @@ if(PIKMIN2_ENABLE_PORT_LAYER)
             ${PC_PORT_DIR}/dolphin_stubs/card_stubs.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../pikmin1/pc_port/dolphin_stubs/pc_card_save_root.cpp
         )
+
+        # Archives that are missing, damaged or held by another program: the
+        # real JKRArchive::mount over a few small files.
+        set(P2_JKERNEL_DIR ${PIKMIN2_DECOMP_DIR}/src/JSystem/JKernel)
+        add_library(p2_dvd_open_jkr OBJECT
+            ${P2_JKERNEL_DIR}/JKRArchivePri.cpp
+            ${P2_JKERNEL_DIR}/JKRArchivePub.cpp
+            ${P2_JKERNEL_DIR}/JKRDisposer.cpp
+            ${P2_JKERNEL_DIR}/JKRDvdFile.cpp
+            ${P2_JKERNEL_DIR}/JKRDvdRipper.cpp
+            ${P2_JKERNEL_DIR}/JKRExpHeap.cpp
+            ${P2_JKERNEL_DIR}/JKRFile.cpp
+            ${P2_JKERNEL_DIR}/JKRFileLoader.cpp
+            ${P2_JKERNEL_DIR}/JKRHeap.cpp
+            ${P2_JKERNEL_DIR}/JKRMemArchive.cpp
+            ${PIKMIN2_DECOMP_DIR}/src/JSystem/JSupport/JSUList.cpp
+        )
+        target_compile_options(p2_dvd_open_jkr PRIVATE ${LEGACY_COMPILE_OPTIONS})
+        target_include_directories(p2_dvd_open_jkr PRIVATE ${PC_PORT_DIR})
+        pikmin2_add_host_test(p2_dvd_open_test
+            ${PC_PORT_DIR}/dolphin_stubs/pc_dvd_open_test.cpp
+            ${PC_PORT_DIR}/dolphin_stubs/pc_dvd_open.cpp
+            $<TARGET_OBJECTS:p2_dvd_open_jkr>
+        )
+        target_link_libraries(p2_dvd_open_test PRIVATE ${CMAKE_DL_LIBS})
+        # It writes its files into the current directory.
+        set_tests_properties(p2_dvd_open_test PROPERTIES
+            WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}" TIMEOUT 30)
         # Touch control layer: simulated fingers in, PAD_* buttons and stick
         # out. Same test source as Pikmin 1 (../../tests); renderer, window and
         # settings are stubbed, so it needs no GPU, window or art. The layer is
