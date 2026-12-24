@@ -1,4 +1,7 @@
 #include "pc_crash.h"
+#ifdef __ANDROID__
+#include "android/pc_android.h"
+#endif
 
 #include <cstdint>
 #include <cstdio>
@@ -185,6 +188,8 @@ static void pc_crash_handler(int sig, siginfo_t* info, void* ucontext)
 		execl(sPcCrashLauncher, sPcCrashLauncher, "--crash-report", sPcCrashPath, (char*)nullptr);
 		_exit(127);
 	}
+#else
+	pc_android_flush_log();
 #endif
 
 	signal(sig, SIG_DFL);

@@ -18,10 +18,19 @@
  *    /storage/emulated/0/Android/data/<paquete>/files) y hace chdir a ella,
  *    de modo que las rutas relativas del juego ("assets/dataDir/...",
  *    "pikmin_settings.conf") funcionan sin cambios;
+ *  - copia esa salida a `logFile`, en la carpeta del juego: es el log que el
+ *    launcher añade al informe de crash;
  *  - fija NECTAR_SAVE_DIR a <carpeta>/save.
  * Devuelve false si no hay carpeta utilizable.
  */
-bool pc_android_init();
+bool pc_android_init(const char* logFile);
+
+/**
+ * Espera (medio segundo como mucho) a que lo ya escrito en stdout/stderr
+ * llegue al log. Para el gestor de crash: el hilo que lo copia muere con el
+ * proceso. No reserva memoria.
+ */
+void pc_android_flush_log();
 
 /** Carpeta del juego elegida por pc_android_init(), o "" si aún no se llamó. */
 const char* pc_android_game_dir();

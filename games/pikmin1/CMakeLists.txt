@@ -1448,6 +1448,15 @@ if(PIKMIN_BUILD_TESTS AND PIKMIN_BUILD_LAUNCHER)
         add_test(NAME pc_file_dialog_test COMMAND pc_file_dialog_test)
     endif()
 
+    # The log file Android builds keep for the crash report: bounded, newest
+    # lines kept. The class only needs POSIX files, so it runs here.
+    if (NOT WIN32)
+        add_executable(pc_log_file_test ../../tests/pc_log_file_test.cpp)
+        target_include_directories(pc_log_file_test PRIVATE pc_port)
+        target_compile_options(pc_log_file_test PRIVATE ${NATIVE_COMPILE_OPTIONS})
+        add_test(NAME pc_log_file_test COMMAND pc_log_file_test)
+    endif()
+
     # POSIX-only: it drives the XDG folders, setenv and chmod'ed read-only
     # installs, while Windows keeps settings under %LOCALAPPDATA%.
     if(NOT WIN32)
