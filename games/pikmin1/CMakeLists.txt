@@ -1661,6 +1661,18 @@ if(PIKMIN_BUILD_TESTS)
     target_compile_options(pc_diary_misc_pool_test PRIVATE ${NATIVE_COMPILE_OPTIONS})
     add_test(NAME pc_diary_misc_pool_test COMMAND pc_diary_misc_pool_test)
 
+    # Bubbles and ship suction with every effect slot in use (no disc or window)
+    add_executable(pc_effect_slots_test
+        pc_port/pc_effect_slots_test.cpp
+        src/plugPikiKando/uteffect.cpp)
+    target_include_directories(pc_effect_slots_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/Dolphin
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/Dolphin/OS
+        ${PC_PORT_DIR})
+    target_compile_options(pc_effect_slots_test PRIVATE ${NATIVE_COMPILE_OPTIONS})
+    add_test(NAME pc_effect_slots_test COMMAND pc_effect_slots_test)
+
     # Touch control layer: simulated fingers in, PAD_* buttons and stick out.
     # Renderer, window and settings are stubbed (tests/pc_touch_test_stubs.cpp),
     # so it needs no GPU, window or art. The layer is only built with

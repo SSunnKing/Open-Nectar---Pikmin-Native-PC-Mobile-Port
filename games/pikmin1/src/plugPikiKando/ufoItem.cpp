@@ -296,13 +296,19 @@ void UfoItem::startLevelFlag(int flag)
 	Vector3f pos = mSRT.t;
 	if (playerState->mShipUpgradeLevel == 5) {
 		efx = effectMgr->create(EffectMgr::EFF_Rocket_Complete1, pos, nullptr, nullptr);
-		efx->setOrientedNormalVector(Vector3f(0.0f, 0.0f, 1.0f));
+		if (efx) {
+			efx->setOrientedNormalVector(Vector3f(0.0f, 0.0f, 1.0f));
+		}
 		efx = effectMgr->create(EffectMgr::EFF_Rocket_Complete2, pos, nullptr, nullptr);
-		efx->setOrientedNormalVector(Vector3f(0.0f, 0.0f, 1.0f));
+		if (efx) {
+			efx->setOrientedNormalVector(Vector3f(0.0f, 0.0f, 1.0f));
+		}
 	} else {
 		pos.y += 60.0f;
 		efx = effectMgr->create(EffectMgr::EFF_Rocket_C, pos, nullptr, nullptr);
-		efx->setOrientedNormalVector(Vector3f(0.0f, 0.0f, 1.0f));
+		if (efx) {
+			efx->setOrientedNormalVector(Vector3f(0.0f, 0.0f, 1.0f));
+		}
 	}
 	mAnimator.startFlagMotions(flag);
 }
