@@ -722,6 +722,9 @@ if(PIKMIN2_ENABLE_PORT_LAYER)
             ${PC_PORT_DIR}/pc_menu_pointer_test.cpp
             ${PC_PORT_DIR}/pc_menu_pointer.cpp
         )
+        pikmin2_add_host_test(p2_shore_probe_test
+            ${PC_PORT_DIR}/pc_shore_probe_test.cpp
+        )
         pikmin2_add_host_test(p2_pause_key_test
             ${PC_PORT_DIR}/pc_pause_key_test.cpp
         )

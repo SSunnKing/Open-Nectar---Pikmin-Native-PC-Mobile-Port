@@ -3,7 +3,9 @@
 #ifdef PIKI_PC_PORT
 extern "C" int pc_settings_get_no_trip(void);
 extern "C" int pc_settings_get_blues_only_water(void);
+#include "Game/CurrTriInfo.h"
 #include "Game/MapMgr.h"
+#include "pc_shore_probe.h"
 #endif
 #include "Game/Piki.h"
 #include "Game/PikiMgr.h"
@@ -121,6 +123,9 @@ void ActFormation::init(ActionArg* initArg)
 	mTouchingWallTimer = 0;
 	mFootmarkFlags     = -1;
 	mParent->setFreeLightEffect(false);
+#ifdef PIKI_PC_PORT
+	mPcWaitAshore = false;
+#endif
 }
 
 /**
@@ -275,43 +280,43 @@ void ActFormation::cleanup()
 
 #ifdef PIKI_PC_PORT
 /**
- * @brief ¿Hay agua cerca, entre el Pikmin y su capitán?
+ * @brief ¿Llegaría al agua el Pikmin andando en línea recta hacia `goal`?
  *
- * Sondea el suelo en línea recta hacia el capitán hasta kShoreDistance: así
- * solo se paran los que ya están junto a la orilla, no los que vienen de
- * lejos.
+ * Solo mira hasta `reach`: así se paran los que ya están junto a la orilla, no
+ * los que vienen de lejos. Un muro que no puede subir corta la búsqueda.
  */
-bool PikiAI::ActFormation::pcWaterAhead()
+bool PikiAI::ActFormation::pcWaterAhead(const Vector3f& goal, f32 reach)
 {
-	const f32 kShoreDistance = 60.0f;
-	const int kProbes        = 4;
+	const Vector3f from = mParent->getPosition();
+	Vector3f dir        = goal - from;
+	dir.y               = 0.0f;
+	const f32 len       = dir.normalise();
+	const f32 radius    = mParent->getMapCollisionRadius();
+	return pc_shore_ahead(from.y, len < reach ? len : reach, radius, [&](float d) -> PcShoreSample {
+		// Como MapMgr::getMinY, pero da también el suelo más bajo. En
+		// CurrTriInfo mMinY es el más alto y mMaxY el más bajo.
+		Game::CurrTriInfo info;
+		info.mPosition        = from + dir * d;
+		info.mUpdateOnNewMaxY = false;
+		Game::mapMgr->getCurrTri(info);
 
-	Vector3f pikiPos = mParent->getPosition();
-	Vector3f dir     = mParent->mNavi->getPosition() - pikiPos;
-	dir.y            = 0.0f;
-	f32 len          = dir.length();
-	if (len < 0.001f) {
-		return true;
-	}
-	dir = dir * (1.0f / len);
-
-	for (int i = 1; i <= kProbes; i++) {
-		f32 d = kShoreDistance * i / kProbes;
-		if (d > len) {
-			d = len;
-		}
 		Sys::Sphere probe;
-		probe.mPosition   = pikiPos + dir * d;
-		probe.mPosition.y = Game::mapMgr->getMinY(probe.mPosition);
-		probe.mRadius     = 4.0f;
+		probe.mPosition   = info.mPosition;
+		probe.mPosition.y = info.mMinY;
+		// En una cuesta la esfera del Pikmin se apoya de lado y sus pies quedan
+		// por encima del suelo. Sin esto, en seco al borde creía pisar agua.
+		if (info.mNormalVec.y > 0.5f) {
+			probe.mPosition.y += radius * (1.0f / info.mNormalVec.y - 1.0f);
+		}
+		probe.mRadius = 4.0f;
 		if (Game::mapMgr->findWater(probe)) {
-			return true;
+			return { PcShoreSample::Water, 0.0f, 0.0f };
 		}
-		if (d >= len) {
-			break;
+		if (info.mMinY <= FLOAT_DIST_MIN) {
+			return { PcShoreSample::None, 0.0f, 0.0f };
 		}
-	}
-	return false;
+		return { PcShoreSample::Ground, info.mMinY, info.mMaxY };
+	});
 }
 #endif
 
@@ -369,9 +374,18 @@ int PikiAI::ActFormation::exec()
 	// Mod "Blues Only In Water": mientras el capitán está en el agua, los que
 	// no son azules siguen andando hasta acercarse a la orilla y ahí se paran
 	// en vez de meterse. En cuanto sale vuelven a seguirlo.
+	// Con el stick del enjambre se mira hacia el hueco al que los manda el
+	// jugador, y en cada tick: si los lleva por tierra, obedecen.
 	const int pcKind = mParent->getKind();
-	if (pc_settings_get_blues_only_water() && pcKind != Game::Blue && pcKind != Game::Bulbmin && mParent->mNavi->mWaterBox
-	    && (mPcWaitAshore || pcWaterAhead())) {
+	bool pcWait      = false;
+	if (pc_settings_get_blues_only_water() && pcKind != Game::Blue && pcKind != Game::Bulbmin && mParent->mNavi->mWaterBox) {
+		Vector3f goal = mParent->mNavi->getPosition();
+		if (!mParent->mNavi->isCStickNetural() && mCPlate->validSlot(mSlotID)) {
+			mCPlate->getSlotPosition(mSlotID, goal);
+		}
+		pcWait = pcWaterAhead(goal, mPcWaitAshore ? PC_SHORE_REACH_WAITING : PC_SHORE_REACH);
+	}
+	if (pcWait) {
 		mParent->mTargetVelocity = Vector3f(0.0f);
 		if (!mPcWaitAshore) {
 			mPcWaitAshore = true;
