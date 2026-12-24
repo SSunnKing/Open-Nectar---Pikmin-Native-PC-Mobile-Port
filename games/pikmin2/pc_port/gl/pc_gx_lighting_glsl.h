@@ -1,6 +1,41 @@
 #ifndef PC_GX_LIGHTING_GLSL_H
 #define PC_GX_LIGHTING_GLSL_H
 
+// One loop per channel, written against that channel's uniforms. GLSL copies an
+// array parameter on every call, and PowerVR's compiler has crashed on them.
+#ifdef PIKMIN2_GX_LIGHT_ATTN
+// The GX lighting equation as the hardware evaluates it for GX_AF_SPOT: the
+// angular quadratic in cos(spot axis, light->vertex) over the distance
+// quadratic. Pikmin 2 builds both through GXInitLightSpot and
+// GXInitLightDistAttn (title, map lights), so the polynomial-as-factor form the
+// Pikmin 1 renderer used left every spot-lit surface at the ambient level.
+// GXInitLightDir stores the direction pointing away from the light, so the
+// cosine the hardware uses is against its negation.
+#define PC_GX_LIGHT_ATTN(SET) \
+    "            float cosA = max(dot(L, -normalize(uLightDir" SET "[i].xyz)), 0.0);\n" \
+    "            float aat = max(uLightA" SET "[i].x + uLightA" SET "[i].y * cosA + uLightA" SET "[i].z * cosA * cosA, 0.0);\n" \
+    "            float dat = uLightK" SET "[i].x + uLightK" SET "[i].y * dist + uLightK" SET "[i].z * dist * dist;\n" \
+    "            diff *= (dat > 1e-5) ? aat / dat : 0.0;\n"
+#else
+#define PC_GX_LIGHT_ATTN(SET) \
+    "            diff *= clamp(uLightK" SET "[i].x + uLightK" SET "[i].y * dist + uLightK" SET "[i].z * dist * dist, 0.0, 1.0);\n"
+#endif
+#define PC_GX_LIGHT_LOOP(TYPE, NAME, COUNT, SET, WEIGHT) \
+    TYPE " " NAME "(vec3 N, vec4 wp) {\n" \
+    "    " TYPE " sum = " TYPE "(0.0);\n" \
+    "    for (int i = 0; i < " COUNT "; i++) {\n" \
+    "        vec3 Ld = uLightPos" SET "[i].xyz - wp.xyz;\n" \
+    "        float dist = length(Ld);\n" \
+    "        vec3 L = Ld / max(dist, 0.001);\n" \
+    "        float diff = max(dot(N, L), 0.0);\n" \
+    "        if (uLightK" SET "[i].w > 0.5) {\n" \
+    PC_GX_LIGHT_ATTN(SET) \
+    "        }\n" \
+    "        sum += diff * " WEIGHT ";\n" \
+    "    }\n" \
+    "    return sum;\n" \
+    "}\n"
+
 // Ecuación de iluminación de GX (canales 0 y 1 y el alfa del canal 0),
 // compartida por el shader de vértices (modo original, por vértice) y por los
 // de fragmento (modo por píxel: misma ecuación con la normal interpolada). Los
@@ -49,59 +84,16 @@ static const char* kGxLightingGlsl =
 #ifdef PIKMIN2_GX_LIGHT_ATTN
     "uniform vec4 uLightDirA[4];\n"
     "uniform vec4 uLightAA[4];\n"
-    // The GX lighting equation as the hardware evaluates it for GX_AF_SPOT:
-    // the angular quadratic in cos(spot axis, light->vertex) over the
-    // distance quadratic. Pikmin 2 builds both through GXInitLightSpot and
-    // GXInitLightDistAttn (title, map lights), so the polynomial-as-factor
-    // form the Pikmin 1 renderer uses left every spot-lit surface at the
-    // ambient level: k0 + k1*d for a GENTLE light is > 1 and clamps to 1 only
-    // when there is no k1 at all, and the a0..a2 were never looked at.
-    "vec3 gxDoLights(vec3 N, vec4 wp, int n, vec4 lp[4], vec4 lc[4], vec4 lk[4], vec4 ld[4], vec4 la[4]) {\n"
-    "    vec3 sum = vec3(0.0);\n"
-    "    for (int i = 0; i < n; i++) {\n"
-    "        vec3 Ld = lp[i].xyz - wp.xyz;\n"
-    "        float dist = length(Ld);\n"
-    "        vec3 L = Ld / max(dist, 0.001);\n"
-    "        float diff = max(dot(N, L), 0.0);\n"
-    "        if (lk[i].w > 0.5) {\n"
-    // GXInitLightDir stores the direction pointing away from the light, so
-    // the cosine the hardware uses is against its negation.
-    "            float cosA = max(dot(L, -normalize(ld[i].xyz)), 0.0);\n"
-    "            float aat = max(la[i].x + la[i].y * cosA + la[i].z * cosA * cosA, 0.0);\n"
-    "            float dat = lk[i].x + lk[i].y * dist + lk[i].z * dist * dist;\n"
-    "            diff *= (dat > 1e-5) ? aat / dat : 0.0;\n"
-    "        }\n"
-    "        sum += diff * lc[i].rgb;\n"
-    "    }\n"
-    "    return sum;\n"
-    "}\n"
-#define PC_GX_LIGHTS0 "uNumLights, uLightPos, uLightColor, uLightK, uLightDir, uLightA"
-#define PC_GX_LIGHTS1 "uNumLights1, uLightPos1, uLightColor1, uLightK1, uLightDir1, uLightA1"
-#define PC_GX_LIGHTSA "uNumLightsA, uLightPosA, lcA, uLightKA, uLightDirA, uLightAA"
-#else
-    "vec3 gxDoLights(vec3 N, vec4 wp, int n, vec4 lp[4], vec4 lc[4], vec4 lk[4]) {\n"
-    "    vec3 sum = vec3(0.0);\n"
-    "    for (int i = 0; i < n; i++) {\n"
-    "        vec3 Ld = lp[i].xyz - wp.xyz;\n"
-    "        float dist = length(Ld);\n"
-    "        vec3 L = Ld / max(dist, 0.001);\n"
-    "        float diff = max(dot(N, L), 0.0);\n"
-    "        if (lk[i].w > 0.5) {\n"
-    "            diff *= clamp(lk[i].x + lk[i].y * dist + lk[i].z * dist * dist, 0.0, 1.0);\n"
-    "        }\n"
-    "        sum += diff * lc[i].rgb;\n"
-    "    }\n"
-    "    return sum;\n"
-    "}\n"
-#define PC_GX_LIGHTS0 "uNumLights, uLightPos, uLightColor, uLightK"
-#define PC_GX_LIGHTS1 "uNumLights1, uLightPos1, uLightColor1, uLightK1"
-#define PC_GX_LIGHTSA "uNumLightsA, uLightPosA, lcA, uLightKA"
 #endif
+    PC_GX_LIGHT_LOOP("vec3", "gxDoLights0", "uNumLights", "", "uLightColor[i].rgb")
+    PC_GX_LIGHT_LOOP("vec3", "gxDoLights1", "uNumLights1", "1", "uLightColor1[i].rgb")
+    PC_GX_LIGHT_LOOP("float", "gxDoLightsA", "uNumLightsA", "A",
+                     "((i == 0) ? uLightAlphaA.x : (i == 1) ? uLightAlphaA.y : (i == 2) ? uLightAlphaA.z : uLightAlphaA.w)")
     // Canal 0: ambiente + difusa. vec3(-1) = canal apagado (el fragmento usa
     // el color base tal cual).
     "vec3 gxLit0(vec3 N, vec4 wp) {\n"
     "    if (uChan0En == 0) return vec3(-1.0);\n"
-    "    return clamp(uAmbColor.rgb + gxDoLights(N, wp, " PC_GX_LIGHTS0 "), 0.0, 1.0);\n"
+    "    return clamp(uAmbColor.rgb + gxDoLights0(N, wp), 0.0, 1.0);\n"
     "}\n"
     // Canal 1: ambiente + difusa o, con GX_AF_SPEC (0), especular GX: cociente
     // de dos cuadráticas en N.H (ángulo entre distancia). GX_AF_SPEC es 0; 2 es
@@ -118,7 +110,7 @@ static const char* kGxLightingGlsl =
     "        float att = (den > 1e-5) ? clamp(num / den, 0.0, 1.0) : 0.0;\n"
     "        spec1 = att * uLightColor1[0].rgb;\n"
     "    }\n"
-    "    vec3 diffuse1 = (uChan1AttnFn == 0) ? vec3(0.0) : gxDoLights(N, wp, " PC_GX_LIGHTS1 ");\n"
+    "    vec3 diffuse1 = (uChan1AttnFn == 0) ? vec3(0.0) : gxDoLights1(N, wp);\n"
     "    return clamp(uAmbColor1.rgb + diffuse1 + spec1, 0.0, 1.0);\n"
     "}\n"
     // Alfa del canal 0. -1 = canal apagado.
@@ -134,15 +126,12 @@ static const char* kGxLightingGlsl =
     "            litA += ((den > 1e-5) ? clamp(num / den, 0.0, 1.0) : 0.0) * uLightAlphaA.x;\n"
     "        }\n"
     "    } else {\n"
-    "        vec4 lcA[4];\n"
-    "        lcA[0] = vec4(uLightAlphaA.x); lcA[1] = vec4(uLightAlphaA.y); lcA[2] = vec4(uLightAlphaA.z); lcA[3] = vec4(uLightAlphaA.w);\n"
-    "        litA += gxDoLights(N, wp, " PC_GX_LIGHTSA ").x;\n"
+    "        litA += gxDoLightsA(N, wp);\n"
     "    }\n"
     "    return clamp(litA, 0.0, 1.0);\n"
     "}\n";
-#undef PC_GX_LIGHTS0
-#undef PC_GX_LIGHTS1
-#undef PC_GX_LIGHTSA
+#undef PC_GX_LIGHT_LOOP
+#undef PC_GX_LIGHT_ATTN
 
 // Fragmento: entradas y selector por píxel. Con uPerPixel a 0 se usa el
 // valor interpolado del vértice (vLit*), es decir, el aspecto original.
