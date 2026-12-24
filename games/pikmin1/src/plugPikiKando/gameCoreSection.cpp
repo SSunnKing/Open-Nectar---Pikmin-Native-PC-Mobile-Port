@@ -1103,11 +1103,20 @@ static void pcVsChoosePieces()
 	}
 }
 
+/// Carga un enemigo y el que suelta (la roca del Escarabajo cañón), como
+/// GenObjectTeki::updateUseList: sin cargar, nace sin IA y el juego se cierra.
+static void pcVsPreloadTeki(int type)
+{
+	tekiMgr->mUsingType[type] = true;
+	const int spawned = tekiMgr->mTekiParams[type]->getI(TPI_SpawnType);
+	if (spawned >= TEKI_START && spawned < TEKI_TypeCount) tekiMgr->mUsingType[spawned] = true;
+}
+
 static void pcVsPreloadReaction(const PcVsReaction& reaction)
 {
 	if (reaction.kind == PC_VS_REACT_PELLET && reaction.pelletId) pelletMgr->addUseList(reaction.pelletId);
 	if (reaction.kind != PC_VS_REACT_ENEMY) return;
-	if (reaction.teki >= 0) tekiMgr->mUsingType[reaction.teki] = true;
+	if (reaction.teki >= 0) pcVsPreloadTeki(reaction.teki);
 	if (reaction.boss >= 0) {
 		GenObjectBoss gen;
 		gen.mBossID = reaction.boss;
@@ -1149,6 +1158,8 @@ static Creature* pcVsSpawnEnemy(MapMgr* map, int tekiType, int bossType, f32 x, 
 	pers.mNestPosition  = pos;
 	pers.mFaceDirection = face;
 	pers.setF(TekiPersonality::FLT_TerritoryRange, 250.0f);
+	// Como en el disco: con 0, el nido de Honeywisp nunca suelta el suyo.
+	if (tekiType == TEKI_Mizigen) pers.setI(TekiPersonality::INT_Parameter0, -2);
 	teki->mPersonality->input(pers);
 	teki->reset();
 	teki->startAI(0);
@@ -2446,7 +2457,7 @@ void GameCoreSection::initStage()
 		PcVsEnemySpot enemies[PC_VS_MAX_ENEMIES];
 		const int ne = pc_vs_arena_enemy_spots(enemies, PC_VS_MAX_ENEMIES);
 		for (int i = 0; i < ne; i++) {
-			if (enemies[i].teki >= 0) tekiMgr->mUsingType[enemies[i].teki] = true;
+			if (enemies[i].teki >= 0) pcVsPreloadTeki(enemies[i].teki);
 			if (enemies[i].boss >= 0) {
 				GenObjectBoss gen;
 				gen.mBossID = enemies[i].boss;
