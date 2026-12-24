@@ -1301,6 +1301,15 @@ if(PIKMIN_BUILD_TESTS AND PIKMIN_BUILD_LAUNCHER)
     target_compile_options(install_directory_test PRIVATE ${NATIVE_COMPILE_OPTIONS})
     add_test(NAME install_directory_test COMMAND install_directory_test)
 
+    # An imported save must carry the identity the game looks for (no disc)
+    add_executable(card_identity_test pc_port/dolphin_stubs/card_identity_test.cpp
+        pc_port/dolphin_stubs/card_stubs.cpp
+        pc_port/dolphin_stubs/pc_card_save_root.cpp
+        pc_port/launcher/gci_save_import.cpp)
+    target_include_directories(card_identity_test PRIVATE pc_port/launcher)
+    target_compile_options(card_identity_test PRIVATE ${NATIVE_COMPILE_OPTIONS})
+    add_test(NAME card_identity_test COMMAND card_identity_test)
+
     # Botón Content del launcher (mapas, campañas y personajes).
     add_executable(content_manager_test pc_port/launcher/content_manager_test.cpp
         pc_port/launcher/content_manager.cpp
