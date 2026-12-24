@@ -313,6 +313,19 @@ bool pc_p2_captain_tint_for_model(const void* j3dModel, float rgb[3])
 	return false;
 }
 
+bool pc_p2_captain_model_is_guide(const void* j3dModel)
+{
+	if (!j3dModel) {
+		return false;
+	}
+	for (int navi = 0; navi < 2; navi++) {
+		if (sModels[navi][1] == j3dModel || sModels[navi][2] == j3dModel) {
+			return true;
+		}
+	}
+	return false;
+}
+
 int pc_p2_captain_down_title(int naviIndex)
 {
 	switch (pc_p2_character_base(pc_p2_captain_loaded_character(naviIndex))) {

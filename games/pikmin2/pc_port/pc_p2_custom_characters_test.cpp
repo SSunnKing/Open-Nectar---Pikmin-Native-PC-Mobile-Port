@@ -87,6 +87,17 @@ int main()
 	pc_p2_captain_set_choice(0, PC_P2_CHAR_CUSTOM_FIRST + 40);
 	check(pc_p2_captain_choice(0) == -1, "an id with no character is not kept");
 
+	// Mapa de sombras: el cursor y el marcador no proyectan, el resto sí.
+	int body[2], cursor[2], marker[2], other;
+	for (int i = 0; i < 2; i++) pc_p2_captain_set_models(i, &body[i], &cursor[i], &marker[i]);
+	for (int i = 0; i < 2; i++) {
+		check(pc_p2_captain_model_is_guide(&cursor[i]) && pc_p2_captain_model_is_guide(&marker[i]), "cursor and marker cast no shadow");
+		check(!pc_p2_captain_model_is_guide(&body[i]), "the captain keeps its shadow");
+	}
+	check(!pc_p2_captain_model_is_guide(&other) && !pc_p2_captain_model_is_guide(nullptr), "any other model casts");
+	pc_p2_captain_clear_models();
+	check(!pc_p2_captain_model_is_guide(&cursor[0]), "nothing is left after the section");
+
 	fs::current_path(previous);
 	fs::remove_all(root, ec);
 	if (failures) return 1;
