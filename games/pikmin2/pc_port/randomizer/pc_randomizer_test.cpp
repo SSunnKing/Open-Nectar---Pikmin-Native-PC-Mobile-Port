@@ -5,6 +5,7 @@
 
 #include "pc_randomizer.h"
 #include "pc_randomizer_catalog.h"
+#include "pc_p2_rules.h"
 
 #include <cctype>
 #include <cstdio>
@@ -92,6 +93,25 @@ void testCatalog()
 	for (int c = 0; c < pc_randomizer_cave_count(); c++) {
 		check(perCave[c] == pc_randomizer_cave(c).treasures, "tesoros por cueva = stages.txt");
 	}
+}
+
+/// Todo tesoro se puede levantar con el campo lleno de morados (10 cada uno),
+/// sea cual sea el límite de Pikmin: los del menú y los 80 de Hard.
+void testLiftable()
+{
+	const int limits[] = { 50, 80, 100, 150, 200, 300, 500 };
+	for (int limit : limits) {
+		for (int i = 0; i < pc_randomizer_treasure_count(); i++) {
+			// El juego cambia el 128 de yoyo_yellow por 1000 (Pellet::onInit).
+			const int min    = pc_randomizer_treasure(i).min;
+			const int weight = min == 128 ? 1000 : min;
+			const int needed = pc_p2_liftable_weight(weight, limit);
+			check(needed <= limit * 10, "tesoro imposible de levantar con este límite");
+			if (limit >= 100) check(needed == weight, "con 100 o más el peso es el original");
+		}
+	}
+	check(pc_p2_liftable_weight(1000, 80) == 800, "Hard: 80 morados levantan el de 1000");
+	check(pc_p2_liftable_weight(101, 80) == 101, "Hard: los globos no cambian");
 }
 
 void testLogic()
@@ -423,6 +443,7 @@ int main()
 	testBlock();
 	testShareCode();
 	testCatalog();
+	testLiftable();
 	testLogic();
 	testEnemies();
 	testCaves();
