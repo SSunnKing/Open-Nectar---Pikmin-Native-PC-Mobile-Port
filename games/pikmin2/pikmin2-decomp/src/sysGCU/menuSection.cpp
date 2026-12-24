@@ -1,6 +1,9 @@
 #include "JSystem/JKernel/JKRHeap.h"
 #include "RootMenuSection.h"
 #include "System.h"
+#ifdef PIKI_PC_PORT
+extern "C" void pc_gfx_invalidate_resident_meshes(void);
+#endif
 
 /**
  * @note Address: 0x804245CC
@@ -53,6 +56,10 @@ bool MenuSection::runChildSection()
 	}
 
 	expHeap->destroy();
+#ifdef PIKI_PC_PORT
+	// Meshes the renderer stored for models of this heap die with it.
+	pc_gfx_invalidate_resident_meshes();
+#endif
 	currentHeap->becomeCurrentHeap();
 	JKRHeap::sCurrentHeap->getFreeSize();
 

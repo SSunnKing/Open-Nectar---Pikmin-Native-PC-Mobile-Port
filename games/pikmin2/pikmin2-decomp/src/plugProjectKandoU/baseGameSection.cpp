@@ -6,6 +6,7 @@
 #include "Game/NaviState.h"
 #ifdef PIKI_PC_PORT
 extern "C" void pc_gfx_world_done(void);
+extern "C" void pc_gfx_invalidate_resident_meshes(void);
 extern "C" int pc_record_hud_hidden(void);
 extern "C" void pc_gfx_p2_2d_widen_noclip(int on);
 extern bool gPcHudDrawn; // J2DPerspGraph.cpp
@@ -2534,6 +2535,9 @@ void BaseGameSection::clearHeap()
 	// sin esto Graphics seguía apuntándoles hasta el siguiente initViewports.
 	sys->mGfx->deleteViewports();
 	pc_navi_lock_reset();
+	// The models lived in that heap too. Without this the renderer's mesh
+	// buffer only grows, and once full every new model is sent each frame.
+	pc_gfx_invalidate_resident_meshes();
 #endif
 	mBackupHeap->becomeCurrentHeap();
 	JKRGetCurrentHeap()->getFreeSize();
