@@ -10,6 +10,9 @@
 #include "UtilityKando.h"
 #include "sysMath.h"
 #include "sysNew.h"
+#if defined(PIKI_PC_PORT)
+#include "pc_ground_push.h"
+#endif
 
 /**
  * @todo: Documentation
@@ -375,6 +378,13 @@ void DynCreature::simulate(f32 timeStep)
 	// Apply position correction to resolve penetration
 	if (maxPenetration > 0.0f) {
 		f32 correctionStrength = maxPenetration * timeStep * 10.0f;
+#if defined(PIKI_PC_PORT)
+		// The push must shrink with the tick like gravity does, or a resting pellet
+		// hops above 30 Hz. A pellet that Pikmin carry keeps the plain push.
+		if (mPickOffset == 0.0f) {
+			correctionStrength *= pc_ground_push_scale(timeStep);
+		}
+#endif
 		if (correctionStrength > 30.0f) {
 			correctionStrength = 30.0f;
 		}
