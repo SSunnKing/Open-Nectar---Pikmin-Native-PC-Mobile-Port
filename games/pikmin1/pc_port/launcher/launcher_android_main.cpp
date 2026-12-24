@@ -173,7 +173,7 @@ GameInstall pikmin2Install(const fs::path& dir)
 {
     GameInstall g;
     const fs::path assets = dir / "assets";
-    g.installed = fs::is_regular_file(assets / ".pikmin2-assets");
+    g.installed = pikmin2AssetsReady(dir);
     if (!g.installed) return g;
     g.directory = dir.string();
     g.executable = readFirstLine(assets / ".pikmin-build");
@@ -218,7 +218,7 @@ bool installFromFd(int fd, HubGame game, const fs::path& dir, HubWindow& hub, Ga
     std::error_code ec;
     fs::create_directories(dir, ec);
     fs::remove_all(partialAssets, ec); // restos de un intento interrumpido
-    if (fs::exists(finalAssets, ec)) fs::remove_all(finalAssets, ec); // incompleta (sin marcador)
+    if (fs::exists(finalAssets, ec)) fs::remove_all(finalAssets, ec); // incompleta (sin marcador o sin ficheros)
 
     std::uint32_t lastPercent = 101;
     const bool extracted = extractGameCubeImage(
@@ -235,10 +235,7 @@ bool installFromFd(int fd, HubGame game, const fs::path& dir, HubWindow& hub, Ga
         return false;
     }
     const bool contentOk = game == HubGame::Pikmin1 ? fs::is_regular_file(partialAssets / "dataDir/parms/gamePrms.bin")
-                                                    : fs::is_directory(partialAssets / "user")
-                                                          && fs::is_regular_file(partialAssets / "AudioRes/Conductor.arc")
-                                                          && fs::is_directory(partialAssets / "AudioRes/Seqs")
-                                                          && fs::is_regular_file(partialAssets / "message/font_foreign.szs"); // #169
+                                                    : pikmin2FilesPresent(partialAssets);
     if (!contentOk) {
         fs::remove_all(partialAssets, ec);
         failure = "The image is incomplete or modified (missing game files). Use a full, unmodified ISO dump (not NKit or trimmed).";
@@ -259,16 +256,6 @@ bool installFromFd(int fd, HubGame game, const fs::path& dir, HubWindow& hub, Ga
     out = game == HubGame::Pikmin1 ? pikmin1Install(dir) : pikmin2Install(dir);
     logLine("installed " + build + " in " + dir.string());
     return out.installed;
-}
-
-// Pikmin 2's marker can be written before the files the game opens. Same
-// check as a finished install in installFromFd.
-bool pikmin2ContentReady(const fs::path& dir)
-{
-    const fs::path assets = dir / "assets";
-    std::error_code ec;
-    return fs::is_directory(assets / "user", ec) && fs::is_regular_file(assets / "AudioRes/Conductor.arc", ec)
-        && fs::is_directory(assets / "AudioRes/Seqs", ec) && fs::is_regular_file(assets / "message/font_foreign.szs", ec);
 }
 
 std::string jniString(JNIEnv* env, jstring value)
@@ -435,8 +422,10 @@ DirectResult handleDirectLaunch(HubState& state, const fs::path& pikmin1Dir, con
     state.games[1] = pikmin2Install(pikmin2Dir);
     const GameInstall& install = state.games[second ? 1 : 0];
     const fs::path& dir = second ? pikmin2Dir : pikmin1Dir;
-    const bool incomplete = install.installed && (second ? !pikmin2ContentReady(dir) : !assetsReady(dir));
-    const LaunchFacts facts = androidLaunchFacts(install.installed, incomplete,
+    // A Pikmin 2 that lost files is not installed for the home screen, but it needs a repair here.
+    const bool marked = second ? pikmin2Marked(dir) : install.installed;
+    const bool incomplete = second ? !install.installed : !assetsReady(dir);
+    const LaunchFacts facts = androidLaunchFacts(marked, incomplete,
                                                  androidLibraryPresent(nativeLibDir, install.executable));
     const LaunchDecision decision = decideLaunch(facts);
     if (decision == LaunchDecision::Launch) {
@@ -500,6 +489,7 @@ int main(int argc, char** argv)
         { "Pikmin 2", pikmin2Dir, "pikmin2_crash.log", "pikmin2.log" },
         { "Pikmin", pikmin1Dir, "pikmin_crash.log", "pikmin.log" },
     });
+    if (launchNotice.empty()) launchNotice = pikmin2InstallNotice(pikmin2Dir);
     if (!launchNotice.empty()) hub.showNotice(launchNotice);
 
     // The app was already open: onNewIntent sets the same choice. Checked
@@ -584,7 +574,10 @@ int main(int argc, char** argv)
         state.games[index] = installed;
         hub.markInstalled(choice.game, installed.directory, installed.executable, installed.discId);
         if (choice.game == HubGame::Pikmin1) state.gameDataDirectory = (pikmin1Dir / "assets/dataDir").string();
-        hub.ask(choice.game == HubGame::Pikmin1 ? "Pikmin is installed" : "Pikmin 2 is installed",
-                "Tap the cover to play.", "OK");
+        std::string text = "Tap the cover to play.";
+        if (choice.game == HubGame::Pikmin2) {
+            if (const std::string notice = pikmin2InstallNotice(dir); !notice.empty()) text += "\n\n" + notice;
+        }
+        hub.ask(choice.game == HubGame::Pikmin1 ? "Pikmin is installed" : "Pikmin 2 is installed", text, "OK");
     }
 }

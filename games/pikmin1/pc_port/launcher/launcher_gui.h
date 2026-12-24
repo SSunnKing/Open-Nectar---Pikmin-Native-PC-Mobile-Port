@@ -108,8 +108,9 @@ public:
     // juego ya instalado: quien llama debe arrancarlo.
     bool playRequested() const;
     // Juego que instalan los modales de rutas y progreso. `suggestedDirectory`
-    // rellena la carpeta si todavía no hay ninguna elegida.
-    void setInstallGame(HubGame game, const std::string& suggestedDirectory = std::string());
+    // rellena la carpeta si todavía no hay ninguna elegida. `replaceChosen`: a
+    // repair must go over the broken copy, not to a folder left from another try.
+    void setInstallGame(HubGame game, const std::string& suggestedDirectory = std::string(), bool replaceChosen = false);
     // Marca un juego como instalado sin reabrir la ventana.
     // Sustituye a runHome() cuando el modal de rutas vuelve a la pantalla
     // principal: quien llama resuelve ahí jugar, actualizar e instalar

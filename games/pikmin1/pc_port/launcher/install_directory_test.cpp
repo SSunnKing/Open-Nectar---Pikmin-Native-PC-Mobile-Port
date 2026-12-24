@@ -89,6 +89,38 @@ void testPikmin2ParentInstall()
            "negative: Pikmin 2 falls back to default data root without Pikmin 1 install");
 }
 
+// The launcher and Pikmin 1 are in one folder, a broken Pikmin 2 in another.
+void testPikmin2Repair()
+{
+    const fs::path root = fs::temp_directory_path() / "open-nectar-install-dir-test-repair";
+    fs::remove_all(root);
+    auto request = baseRequest(root);
+    request.launcherInInstallFolder = true;
+    request.forPikmin2              = true;
+    request.pikmin2Directory        = root / "other/pikmin2";
+    const fs::path launcher = fs::absolute(request.launcherDirectory);
+    const fs::path assets   = request.pikmin2Directory / "assets";
+    touch(assets / "user/file");
+    touch(assets / "AudioRes/Conductor.arc");
+    touch(assets / "AudioRes/Seqs/file");
+    expect(resolveDefaultInstallDirectory(request) == launcher, "negative: a folder without the marker is not a repair");
+    touch(assets / ".pikmin2-assets");
+    expect(resolveDefaultInstallDirectory(request) == fs::absolute(root / "other"),
+           "a broken Pikmin 2 is repaired where it is, beside its saves");
+    request.forPikmin2 = false;
+    expect(resolveDefaultInstallDirectory(request) == launcher, "negative: Pikmin 1 ignores a broken Pikmin 2");
+    request.forPikmin2 = true;
+    touch(assets / "message/font_foreign.szs");
+    expect(resolveDefaultInstallDirectory(request) == launcher, "negative: a complete Pikmin 2 is not a repair");
+
+    // A development build keeps the game in the launcher's own folder.
+    request.pikmin2Directory = root / "build";
+    touch(root / "build/assets/.pikmin2-assets");
+    expect(resolveDefaultInstallDirectory(request) == launcher,
+           "negative: a folder the installer cannot target keeps the usual suggestion");
+    fs::remove_all(root);
+}
+
 void testDefaultDataRoot()
 {
     const fs::path root = fs::temp_directory_path() / "open-nectar-install-dir-test-default";
@@ -127,6 +159,7 @@ int main()
     testLauncherInstallFolder();
     testRememberedInstallDirectory();
     testPikmin2ParentInstall();
+    testPikmin2Repair();
     testDefaultDataRoot();
     testSaveMigrationNote();
     if (failures) {

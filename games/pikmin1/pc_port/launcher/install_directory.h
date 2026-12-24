@@ -14,6 +14,8 @@ struct DefaultInstallDirectoryRequest {
     std::filesystem::path defaultDataRoot;
     std::filesystem::path pikmin1InstallDirectory;
     bool forPikmin2 = false;
+    /// The Pikmin 2 the launcher found, wherever it is.
+    std::filesystem::path pikmin2Directory;
 };
 
 /// Pre-fill order for the GUI install dialog (issue #107).

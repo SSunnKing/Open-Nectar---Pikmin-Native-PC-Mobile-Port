@@ -4132,12 +4132,12 @@ HubResult HubWindow::runHome()
     return m.result;
 }
 
-void HubWindow::setInstallGame(HubGame game, const std::string& suggestedDirectory)
+void HubWindow::setInstallGame(HubGame game, const std::string& suggestedDirectory, bool replaceChosen)
 {
     Impl& m = *mImpl;
     if (m.installGame != game) m.rom.clear();
     m.installGame = game;
-    if (m.installDirectory.empty()) m.installDirectory = suggestedDirectory;
+    if (replaceChosen || m.installDirectory.empty()) m.installDirectory = suggestedDirectory;
 }
 
 void HubWindow::setHomeLoop(std::function<HubResult()> loop) { mImpl->homeLoop = std::move(loop); }
