@@ -162,6 +162,31 @@ void test_alpha_test_elimination()
 	check(!contains(tested, "uAlphaRef1"), "the always-passing half needs no reference");
 }
 
+// The console tests an 8-bit alpha. As a float, the product of two full alphas
+// can come out one step above 1.0 on mobile GPUs and fail "<= 255". The leaf on
+// a Pikmin's head, whose last stage does not clamp, kept only its filtered edge.
+void test_alpha_test_compares_8_bit_values()
+{
+	PcTevShaderKey key = modulate_key();
+	key.stages[0].alphaClamp = 0;
+	key.alphaComp0 = 6; // GEQUAL
+	key.alphaComp1 = 3; // LEQUAL
+	key.alphaTestOp = 0; // AND
+	const std::string leaf = pc_tev_build_fragment_source(key);
+	check(contains(leaf, "float alphaQ = clamp(floor(prev.a * 255.0 + 0.5), 0.0, 255.0);"),
+	      "the alpha is rounded to 8 bits before the test");
+	check(contains(leaf, "(alphaQ >= floor(uAlphaRef0 * 255.0 + 0.5)) && (alphaQ <= floor(uAlphaRef1 * 255.0 + 0.5))"),
+	      "both halves compare 8-bit values");
+
+	key.alphaComp0 = 2; // EQUAL
+	key.alphaComp1 = 5; // NEQUAL
+	const std::string equality = pc_tev_build_fragment_source(key);
+	check(contains(equality, "(abs(alphaQ - floor(uAlphaRef0 * 255.0 + 0.5)) < 0.5)"),
+	      "EQUAL allows half a step on the 0..255 scale");
+	check(contains(equality, "(abs(alphaQ - floor(uAlphaRef1 * 255.0 + 0.5)) >= 0.5)"),
+	      "NEQUAL needs half a step on the 0..255 scale");
+}
+
 void test_swap_tables()
 {
 	PcTevShaderKey key = modulate_key();
@@ -334,6 +359,7 @@ int main()
 	test_stage_without_texture_has_no_fetch();
 	test_channel1_is_omitted_when_unused();
 	test_alpha_test_elimination();
+	test_alpha_test_compares_8_bit_values();
 	test_swap_tables();
 	test_stage_count_is_honoured();
 	test_distinct_configurations_differ();
