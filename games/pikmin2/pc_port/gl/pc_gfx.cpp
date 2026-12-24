@@ -6696,7 +6696,7 @@ void pc_gfx_set_tev_swap_mode_table(GXTevSwapSel table, GXTevColorChan red, GXTe
 // Anisotropic filtering is meaningless on its own here for the same reason. It
 // chooses among mip levels along the direction of anisotropy, and there were
 // none to choose from.
-static void apply_texture_filtering(bool gameRequestedMipmaps);
+static void apply_texture_filtering(GLuint texId, bool gameRequestedMipmaps);
 
 // Replaces whatever this key was costing. An upload into an existing texture
 // swaps the old figure rather than adding to it.
@@ -6781,7 +6781,7 @@ void pc_gfx_set_anisotropy(int samples)
         glBindTexture(GL_TEXTURE_2D, entry.second);
         // Level zero is still there, so the chain can be rebuilt in place
         // without re-decoding anything.
-        apply_texture_filtering(false);
+        apply_texture_filtering(entry.second, false);
         touched++;
     }
     glBindTexture(GL_TEXTURE_2D, 0);
@@ -6794,7 +6794,8 @@ void pc_gfx_set_anisotropy(int samples)
 // Applies the filter state to whatever is bound. Mipmapping is honoured per
 // texture rather than forced: a texture with no LOD levels of its own is one
 // the game means to sample flat, and the HUD is full of them.
-static void apply_texture_filtering(bool gameRequestedMipmaps)
+// texId identifies the actual bound object, including during cache iteration.
+static void apply_texture_filtering(GLuint texId, bool gameRequestedMipmaps)
 {
     // The game asks for mipmaps only where a material carries LOD levels of its
     // own, which turns out to be almost nowhere -- so honouring the flag alone
@@ -6806,7 +6807,7 @@ static void apply_texture_filtering(bool gameRequestedMipmaps)
     // HUD is drawn at its own size, where level zero is chosen anyway.
     const bool wantsMipmaps = gameRequestedMipmaps || sAnisotropyRequested > 1;
 
-    const auto externalIt = sExternalMipChain.find(sBoundTextures[0]);
+    const auto externalIt = sExternalMipChain.find(texId);
     const bool isExternal = externalIt != sExternalMipChain.end();
     const bool externalChain = isExternal && externalIt->second;
 
@@ -7028,7 +7029,7 @@ static bool upload_regular_texture(GXTexObj* obj, PcTextureSource& sourceRecord)
             && pc_texpack_try_upload(texPackName, texId, &glLevels, &gpuBytes)) {
             sExternalMipChain[texId] = glLevels > 1;
             note_texture_bytes(key, gpuBytes ? gpuBytes : size_t(width) * height * 4);
-            apply_texture_filtering(mipmap != GX_FALSE);
+            apply_texture_filtering(texId, mipmap != GX_FALSE);
             ++sPerfTextureUploads;
             sTextureSignatures[key] = signature;
             return true;
@@ -7204,7 +7205,7 @@ static bool upload_regular_texture(GXTexObj* obj, PcTextureSource& sourceRecord)
     note_texture_bytes(key, size_t(width) * size_t(height) * 4);
     // After the upload: the mip chain is built from the data, so it cannot be
     // asked for before there is any.
-    apply_texture_filtering(mipmap != GX_FALSE);
+    apply_texture_filtering(texId, mipmap != GX_FALSE);
     ++sPerfTextureUploads;
     sTextureSignatures[key] = signature;
     return true;
@@ -7341,7 +7342,7 @@ static bool upload_ci_texture(GXTexObj* obj, PcTextureSource& ci) {
             sExternalMipChain[texId] = glLevels > 1;
             note_texture_bytes(key, gpuBytes ? gpuBytes
                                              : size_t(ci.width) * size_t(ci.height) * 4);
-            apply_texture_filtering(false);
+            apply_texture_filtering(texId, false);
             ++sPerfTextureUploads;
             return true;
         }
@@ -7350,7 +7351,7 @@ static bool upload_ci_texture(GXTexObj* obj, PcTextureSource& ci) {
     note_texture_bytes(key, size_t(ci.width) * size_t(ci.height) * 4);
     // Palettised textures carry no LOD levels through this path, so they are
     // filtered flat -- but they still take the wrap and magnification state.
-    apply_texture_filtering(false);
+    apply_texture_filtering(texId, false);
     ++sPerfTextureUploads;
     return true;
 }
