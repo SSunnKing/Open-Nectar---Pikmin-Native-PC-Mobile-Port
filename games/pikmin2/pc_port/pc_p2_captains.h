@@ -105,5 +105,8 @@ void pc_p2_captain_cursor_colour(int naviIndex, unsigned char rgb[3]);
 void pc_p2_captain_set_models(int naviIndex, const void* body, const void* cursor, const void* marker);
 void pc_p2_captain_clear_models(void);
 bool pc_p2_captain_tint_for_model(const void* j3dModel, float rgb[3]);
+/// true para el cursor y el marcador de un capitán: son guías, no objetos, y no
+/// proyectan sombra en el mapa de sombras (como en Pikmin 1).
+bool pc_p2_captain_model_is_guide(const void* j3dModel);
 
 #endif
