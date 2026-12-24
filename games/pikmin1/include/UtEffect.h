@@ -257,11 +257,13 @@ struct UfoSuikomiEffect : public KEffect {
 		if (mEfx) {
 			return;
 		}
-		mEfx          = effectMgr->create(EffectMgr::EFF_Rocket_Suck2, _0C, this, this);
-		Vector3f diff = _18 - _0C;
-		mEfx->setNewtonField(Vector3f(_18), 0.0016f, true);
-		diff.normalise();
-		mEfx->setVortexField(Vector3f(diff), -0.12f, -0.09f, 0.3f, 400.0f, true);
+		mEfx = effectMgr->create(EffectMgr::EFF_Rocket_Suck2, _0C, this, this);
+		if (mEfx) {
+			Vector3f diff = _18 - _0C;
+			mEfx->setNewtonField(Vector3f(_18), 0.0016f, true);
+			diff.normalise();
+			mEfx->setVortexField(Vector3f(diff), -0.12f, -0.09f, 0.3f, 400.0f, true);
+		}
 	}
 	virtual void kill() // _30
 	{

@@ -52,7 +52,9 @@ void SlimeEffect::emit(immut EffectParm& parm)
 	Vector3f pos = mObj->mSRT.t;
 	if (!mEfxGen) {
 		mEfxGen = effectMgr->create(EffectMgr::EFF_Piki_Bubble, pos, this, this);
-		mEfxGen->setEmitPosPtr(&mObj->mSRT.t);
+		if (mEfxGen) {
+			mEfxGen->setEmitPosPtr(&mObj->mSRT.t);
+		}
 	}
 }
 
