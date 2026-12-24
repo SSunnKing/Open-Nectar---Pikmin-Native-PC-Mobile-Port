@@ -3849,6 +3849,8 @@ struct HubWindow::Impl {
             if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE
                 && event.window.windowID == SDL_GetWindowID(window)) quitRequested = true;
         }
+        // Asked here, not from focus events: the installer window can drain them.
+        launcherLimitPadToFocus(SDL_GetKeyboardFocus() != nullptr);
         if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) {
             SDL_Delay(50);
             return;
