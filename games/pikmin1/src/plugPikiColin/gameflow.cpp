@@ -149,6 +149,9 @@ void GameFlow::drawLoadLogo(Graphics& gfx, bool force60FPSSpin, Texture* logoTex
 	}
 	gfx.drawRectangle(RectArea(left, top, left + drawW, top + drawH),
 	                  RectArea(0, 0, logoTex->mWidth, logoTex->mHeight), nullptr);
+	// drawRectangle leaves the shape open. Submit it here, before the next draw
+	// (HUD text, the 3D camera) changes the matrix and the texture under it.
+	GXEnd();
 #else
 	gfx.drawRectangle(RectArea(left, top, left + logoTex->mWidth, top + logoTex->mHeight),
 	                  RectArea(0, 0, logoTex->mWidth, logoTex->mHeight), nullptr);

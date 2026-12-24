@@ -931,6 +931,11 @@ void TitlesSection::init()
 	// sync stereo/mono with OS settings
 	gameflow.mGamePrefs.fixSoundMode();
 	gsys->startLoading(&gameflow.mGameLoadIdler, true, gameflow.mIsNintendoLoadLogo ? 0 : 60);
+#if defined(PIKI_PC_PORT)
+	// The boot logo is over. A start that skips the title menu never reaches the
+	// fade that clears this, and its area name would get the logo's colour and size.
+	gameflow.mIsNintendoLoadLogo = FALSE;
+#endif
 
 	// check if we need to reload the language, in case the preference has changed since last load
 	int beforeLang = gameflow.mLanguageIndex;
