@@ -217,11 +217,12 @@ private:
 	std::string markerAsset(const ItemRef& r) const;
 	std::string placeAsset(const PlaceChoice& c) const;
 	Rgba markerTint(const ItemRef& r) const;
+	Rgba placeTint(const PlaceChoice& c) const; ///< el de markerTint, para lo que se va a poner
 	M4 itemMatrix(const ItemRef& r, bool twin) const;
 	unsigned thumb(const std::string& path);
 	unsigned assetThumb(const std::string& asset);
 	/// Casilla del catálogo: tarjeta con la miniatura sobre fondo claro y el nombre debajo.
-	bool thumbCard(unsigned tex, const std::string& name, bool on, float w, bool favourite = false);
+	bool thumbCard(unsigned tex, const std::string& name, bool on, float w, bool favourite = false, const Rgba& tint = Rgba());
 
 	// ── Campañas (user/campaigns/<id>/) ──
 	std::string campaignsDir() const;

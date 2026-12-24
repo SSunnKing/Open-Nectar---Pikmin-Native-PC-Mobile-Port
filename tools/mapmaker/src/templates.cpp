@@ -569,7 +569,7 @@ MapDoc plateaus()
 	b.d.bigZ    = 0;
 	b.d.pellets = { { "py05", -1300, -700 }, { "py10", -600, 300 }, { "pr05", -1300, 650 }, { "py20", -180, 200 } };
 	b.d.pieces  = { { 0, -650, -480, "" }, { 1, -260, -220, "" }, { 2, -900, -200, "" } };
-	// Puerta de roca negra arriba de cada rampa alta: solo con bombas.
+	// Puerta de piedra arriba de cada rampa alta: solo con bombas.
 	b.object("gate_bomb", -330, -160, 90, 0);
 	b.enemy("kabekuiA", -560, 420);
 	b.enemy("kabekuiB", -300, 520);
@@ -1392,7 +1392,7 @@ const std::vector<TemplateInfo>& mapTemplates()
 {
 	static const std::vector<TemplateInfo> list = {
 		{ "glades", "Claros del bosque", "Senderos entre claros, un mirador en alto y una charca. Listo para VS, solo y coop.", forestGlades },
-		{ "caves", "Grutas profundas", "Túneles y cámaras, un lago subterráneo y un rincón tras una puerta de piedra.", deepCaves },
+		{ "caves", "Grutas profundas", "Túneles y cámaras, un lago subterráneo y un rincón tras una puerta de papel negra.", deepCaves },
 		{ "islands", "Archipiélago del manantial", "Islas en un gran lago: calzadas, un puente al centro y mucho para los azules.", springIslands },
 		{ "terraces", "Jardín en terrazas", "Cuatro alturas en anillos con rampas en espiral, agujeros y la cima tras una puerta.", gardenTerraces },
 		{ "crater", "Cráter del impacto", "Un cráter con su charca, un arroyo con puente y un rincón escondido.", impactCrater },
@@ -1401,7 +1401,7 @@ const std::vector<TemplateInfo>& mapTemplates()
 		{ "mushrooms", "Bosque de setas", "Colinas oscuras con Puffstools, Breadbugs y setas.", mushrooms, true },
 		{ "lakes", "Lagos azules", "Agua por todas partes: piezas sumergidas y bichos de charca.", lakes, true },
 		{ "volcano", "Volcán", "Fuego: un cráter con géiseres y Blowhogs. Los rojos mandan.", volcano },
-		{ "plateaus", "Mesetas amarillas", "Tres alturas, acantilados y puertas de roca negra: lanza amarillos.", plateaus },
+		{ "plateaus", "Mesetas amarillas", "Tres alturas, acantilados y puertas de piedra: lanza amarillos.", plateaus },
 		{ "fortress", "Fortaleza", "De todo: foso, calzadas, llaves, puertas con cerradura, néctar y murallas.", fortress },
 		{ "dew", "Hondonada del Rocío", "Misión de un día: consigue 9 de las 10 piezas. Rojos, amarillos y azules, atajos y un jefe al final.", dewHollow, false,
 		  MAPMODE_SOLO },

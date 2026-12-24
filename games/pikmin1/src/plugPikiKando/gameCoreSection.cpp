@@ -1707,13 +1707,20 @@ static void pcCustomSpawnEntities(MapMgr* map)
 		if (o.kind >= PC_VS_OBJ_GATE_SOFT) {
 			const int type = o.kind == PC_VS_OBJ_GATE_SOFT ? OBJTYPE_SluiceSoft : o.kind == PC_VS_OBJ_GATE_HARD ? OBJTYPE_SluiceHard : OBJTYPE_SluiceBomb;
 			if (BuildingItem* gate = static_cast<BuildingItem*>(itemMgr->birth(type))) {
-				gate->mNumStages = o.kind == PC_VS_OBJ_GATE_BOMB ? 2 : 3;
+				// Tres etapas, como todas las del juego: con menos no se hunde del todo.
+				gate->mNumStages = 3;
 				gate->init(pos);
+				gate->mMaxHealth     = o.life; // startAI la llena; sin ella cae al primer golpe
 				gate->mFaceDirection = o.face;
 				gate->mSRT.r.set(0.0f, o.face, 0.0f);
 				gate->startAI(0);
 				if (gate->mWayPoint) gate->mWayPoint->setFlag(false);
 				pcLoadObjectState(gate, i); // golpes de otro día
+				if (gate->mMaxHealth <= 0.0f && !gate->isCompleted()) {
+					// Partida de una versión en la que las puertas no tenían vida.
+					gate->mNumStages = 3;
+					gate->mHealth = gate->mMaxHealth = o.life;
+				}
 				pcVsWatch(gate, o.reaction, VS_TRIGGER_Building);
 				sCustomObjects.push_back({ i, gate });
 			}
@@ -1830,8 +1837,9 @@ static void pcVsSetupBases(MapMgr* map)
 		pc_vs_arena_gate(player, pos, face);
 		pos.y = map->getMinY(pos.x, pos.z, true);
 		if (BuildingItem* gate = static_cast<BuildingItem*>(itemMgr->birth(OBJTYPE_SluiceBomb))) {
-			gate->mNumStages = 2;
+			gate->mNumStages = 3;
 			gate->init(pos);
+			gate->mMaxHealth     = nectar::gateLife(nectar::MAPOBJ_GateBomb);
 			gate->mFaceDirection = face;
 			gate->mSRT.r.set(0.0f, face, 0.0f);
 			gate->startAI(0);

@@ -69,7 +69,7 @@ const std::string& sourceError() { return useMission() ? pc_mission_error() : pc
 int sourceSerial() { return useMission() ? pc_mission_serial() * 2 + 1 : pc_vs_map_serial() * 2; }
 
 // Lo compilado del mapa activo (se tira al elegir otro).
-std::vector<u8> sMod, sIni, sGen, sPlants;
+std::vector<u8> sMod, sIni, sGen, sInit, sPlants;
 int sBuiltSerial = -1;
 std::string sBuildError;
 
@@ -88,6 +88,7 @@ bool build()
 	sMod.swap(out.mod);
 	sIni.swap(out.ini);
 	sGen.swap(out.genDefault);
+	sInit.swap(out.genInit);
 	sPlants.swap(out.genPlants);
 	fprintf(stderr, "[VS arena] built %s: %zu bytes, %zu verts, %zu coll tris, %zu route points, %zu props\n", PC_VS_ARENA_MOD, sMod.size(),
 	        out.vertices, out.collisionTris, out.routePoints, out.props);
@@ -100,6 +101,7 @@ void dropIfStale()
 		sMod.clear();
 		sIni.clear();
 		sGen.clear();
+		sInit.clear();
 		sPlants.clear();
 		sBuiltSerial = sourceSerial();
 	}
@@ -128,14 +130,23 @@ void pc_vs_arena_compiled(const u8** mod, size_t* modLen, const u8** ini, size_t
 	*iniLen = sIni.size();
 }
 
+void pc_vs_arena_compiled_gens(const u8* data[3], size_t len[3])
+{
+	const std::vector<u8>* gens[3] = { &sGen, &sInit, &sPlants };
+	for (int i = 0; i < 3; i++) {
+		data[i] = gens[i]->data();
+		len[i]  = gens[i]->size();
+	}
+}
+
 RandomAccessStream* pc_vs_arena_open(const char* path)
 {
 	const bool isMod = strcmp(path, PC_VS_ARENA_MOD) == 0, isIni = strcmp(path, PC_VS_ARENA_STAGE) == 0;
-	const bool isGen = strcmp(path, PC_VS_ARENA_GEN) == 0, isPlants = strcmp(path, PC_VS_ARENA_PLANTS) == 0;
-	if (!isMod && !isIni && !isGen && !isPlants) return nullptr;
+	const bool isGen = strcmp(path, PC_VS_ARENA_GEN) == 0, isInit = strcmp(path, PC_VS_ARENA_INIT) == 0, isPlants = strcmp(path, PC_VS_ARENA_PLANTS) == 0;
+	if (!isMod && !isIni && !isGen && !isInit && !isPlants) return nullptr;
 	dropIfStale();
 	if (sMod.empty() && !build()) return nullptr;
-	std::vector<u8>& data = isMod ? sMod : isIni ? sIni : isGen ? sGen : sPlants;
+	std::vector<u8>& data = isMod ? sMod : isIni ? sIni : isGen ? sGen : isInit ? sInit : sPlants;
 	if (data.empty()) return nullptr; // sin generadores: como si no hubiera archivo
 	return new RamStream(data.data(), int(data.size()));
 }
@@ -248,7 +259,7 @@ int pc_vs_arena_object_spots(PcVsObjectSpot* out, int max)
 {
 	int n = 0;
 	for (const nectar::MapObject& o : activeMap().objects) {
-		if (n < max) out[n++] = { o.x, o.z, o.face, o.push, o.kind, o.work, o.y, reaction(o.reaction) };
+		if (n < max) out[n++] = { o.x, o.z, o.face, o.push, o.kind, o.work, o.y, nectar::gateLife(o.kind), reaction(o.reaction) };
 	}
 	return n;
 }

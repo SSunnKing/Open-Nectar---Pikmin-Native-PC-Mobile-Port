@@ -41,9 +41,10 @@ struct PcVsReaction {
 
 #define PC_VS_ARENA_STAGE "stages/vsarena.ini"
 #define PC_VS_ARENA_MOD   "courses/vsarena/arena.mod"
-// Generadores (solo con un escenario del juego como base): el juego los busca
-// junto al .ini de la escena.
+// Generadores del juego puestos en el mapa: el juego los busca junto al .ini de
+// la escena. En init.gen, los que recuerda de un día a otro.
 #define PC_VS_ARENA_GEN    "stages/vsarena/default.gen"
+#define PC_VS_ARENA_INIT   "stages/vsarena/init.gen"
 #define PC_VS_ARENA_PLANTS "stages/vsarena/plants.gen"
 
 /// Flujo en memoria para una ruta de la arena; nullptr si la ruta no es de la
@@ -57,6 +58,8 @@ const char* pc_vs_arena_prepare(void);
 /// Lo compilado por pc_vs_arena_prepare (vacío si no hay): netplay compara su
 /// huella entre los dos PCs.
 void pc_vs_arena_compiled(const u8** mod, size_t* modLen, const u8** ini, size_t* iniLen);
+/// Lo mismo con sus generadores: default.gen, init.gen y plants.gen.
+void pc_vs_arena_compiled_gens(const u8* data[3], size_t len[3]);
 
 /// Posición y orientación inicial del capitán de cada jugador (0 = J1, 1 = J2).
 void pc_vs_arena_base(int player, Vector3f& pos, f32& faceDirection);
@@ -129,7 +132,8 @@ enum {
 struct PcVsObjectSpot {
 	f32 x, z, face, push;
 	int kind, work;
-	f32 y; ///< sobre el suelo
+	f32 y;    ///< sobre el suelo
+	f32 life; ///< puertas que se derriban: su vida (nectar::gateLife)
 	PcVsReaction reaction;
 };
 int pc_vs_arena_object_spots(PcVsObjectSpot* out, int max);

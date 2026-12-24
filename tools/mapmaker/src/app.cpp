@@ -547,6 +547,18 @@ const nectar::ObjectInfo* objectInfo(const std::string& id)
 	return nullptr;
 }
 
+// Las puertas claras y las negras comparten modelo: el juego las tiñe según el
+// tipo (colores de la animación de material de gt_soft.mod y gt_hard.mod).
+// `id`: el de ObjectInfo o el nombre del objeto en un generador.
+Rgba gateTint(const std::string& id)
+{
+	if (id == "gate_soft" || id == "sluice soft") return { 1.0f, 0.95f, 0.84f, 1 };
+	if (id == "gate_hard" || id == "sluice hard") return { 0.33f, 0.30f, 0.32f, 1 };
+	if (id == "gate_bomb" || id == "sluice bomb") return { 0.94f, 0.94f, 0.78f, 1 };
+	if (id == "sluice bombhard") return { 0.35f, 0.35f, 0.37f, 1 };
+	return Rgba();
+}
+
 const nectar::ShipPartInfo* partInfo(const std::string& id)
 {
 	for (const nectar::ShipPartInfo& p : nectar::shipParts()) {
@@ -2024,7 +2036,7 @@ unsigned App::cutThumb(const std::string& asset)
 	return thumb(path);
 }
 
-bool App::thumbCard(unsigned tex, const std::string& name, bool on, float w, bool favourite)
+bool App::thumbCard(unsigned tex, const std::string& name, bool on, float w, bool favourite, const Rgba& tint)
 {
 	const float lineH = ImGui::GetFontSize() + 2.0f;
 	const float h     = w + lineH * 2 + 8.0f;
@@ -2042,7 +2054,8 @@ bool App::thumbCard(unsigned tex, const std::string& name, bool on, float w, boo
 	dl->AddRectFilled(ia, ib, IM_COL32(128, 140, 120, 255), 6.0f);
 	dl->AddRectFilledMultiColor(ImVec2(ia.x, ia.y + (ib.y - ia.y) * 0.5f), ib, IM_COL32(128, 140, 120, 255), IM_COL32(128, 140, 120, 255), IM_COL32(88, 100, 82, 255), IM_COL32(88, 100, 82, 255));
 	if (tex) {
-		dl->AddImage(ImTextureID(std::intptr_t(tex)), ImVec2(ia.x + 2, ia.y + 2), ImVec2(ib.x - 2, ib.y - 2));
+		dl->AddImage(ImTextureID(std::intptr_t(tex)), ImVec2(ia.x + 2, ia.y + 2), ImVec2(ib.x - 2, ib.y - 2), ImVec2(0, 0), ImVec2(1, 1),
+		             ImGui::ColorConvertFloat4ToU32(ImVec4(tint.r, tint.g, tint.b, tint.a)));
 	} else {
 		// Sin miniatura: la inicial, grande.
 		char initial[5] = { 0 };
@@ -2119,6 +2132,20 @@ Rgba App::markerTint(const ItemRef& r) const
 		return colourOf(c == 0 ? 1 : c == 1 ? 0 : 2);
 	}
 	if (r.type == ItemType::Pellet) return colourOf(pelletColour(ed_.doc.pellets[std::size_t(r.index)].id));
+	if (r.type == ItemType::Gate) return gateTint("gate_bomb");
+	if (r.type == ItemType::Object) return gateTint(ed_.doc.objects[std::size_t(r.index)].kind);
+	if (r.type == ItemType::Gen) {
+		const nectar::DocGen& g = ed_.doc.gens[std::size_t(r.index)];
+		nectar::GenSettings s;
+		if (g.model.rfind("objects/gate/", 0) == 0 && nectar::readGenSettings(g, s)) return gateTint(s.item);
+	}
+	return Rgba();
+}
+
+Rgba App::placeTint(const PlaceChoice& c) const
+{
+	if (c.type == ItemType::Object) return gateTint(c.label);
+	if (c.type == ItemType::Gen && c.label.rfind("item:", 0) == 0) return gateTint(c.label.substr(5));
 	return Rgba();
 }
 
@@ -2790,7 +2817,7 @@ void App::drawPlaceOptions()
 			const bool on    = place_.type == c.type && place_.label == c.label;
 			// Nombre (la primera línea de la descripción) debajo de la miniatura.
 			const std::string name = it.second.substr(0, it.second.find('\n'));
-			const bool pressed     = thumbCard(t, name, on, cardW);
+			const bool pressed     = thumbCard(t, name, on, cardW, false, placeTint(c));
 			beginPlaceDrag(c, t, name);
 			if (pressed) choose(c);
 			ImGui::SetItemTooltip(tipFmt, it.second.c_str());
@@ -6649,7 +6676,8 @@ void App::renderScene(int w, int h)
 				fits = std::fabs(docHeight(gx + ox, gz + oz) - h0) < 22.0f;
 			}
 		}
-		const Rgba tint = fits ? Rgba { 1, 1, 1, 0.55f } : Rgba { 1, 0.3f, 0.25f, 0.65f };
+		Rgba tint = fits ? placeTint(place_) : Rgba { 1, 0.3f, 0.25f, 1 };
+		tint.a    = fits ? 0.55f : 0.65f;
 		if (gm) renderer_.drawModel(*gm, m, tint);
 		else renderer_.drawCylinder(m * M4::scale(30, 60, 30), fits ? Rgba { 1, 0.85f, 0.2f, 0.55f } : Rgba { 1, 0.3f, 0.25f, 0.65f });
 	}
