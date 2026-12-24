@@ -16,6 +16,7 @@
 #endif
 #include "jaudio/dspinterface.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -430,6 +431,55 @@ int main()
 		}
 		pc_dsp_host_render_frame(&channel, 1, out.data(), kFrame);
 		check(out[0] >= 32760, "multi-bus gain saturates without signed overflow");
+	}
+
+	// 19. Waves the DSP generates itself (programs 0xF0 and up). The engine only
+	// stores the wave number: no sample, no length, constantSample 0. Treating
+	// them as samples silenced the task-finished jingle and the save chime.
+	{
+		std::vector<u16> tables(512, 0);
+		for (int i = 0; i < 64; ++i) {
+			tables[256 + i] = static_cast<u16>(static_cast<s16>(std::sin(i * 3.14159265358979 / 32.0) * kFullScale));
+			tables[320 + i] = static_cast<u16>(static_cast<s16>((i < 32 ? 16 - std::abs(16 - i) : std::abs(48 - i) - 16) * 2047));
+		}
+		tables[446] = 0x1FFF; // Noise seeds, as in DSPRES_FILTER.
+		tables[447] = 0x3FFF;
+		tables[510] = 0x1FFF;
+		tables[511] = 0xC001;
+		pc_dsp_host_set_tables(reinterpret_cast<const u32*>(tables.data()), nullptr);
+
+		// Unity pitch reads two table steps per sample: a period of 32 samples.
+		auto render = [&out](u16 type) {
+			DSPchannel_ channel       = makeChannel(0);
+			channel.samplesSourceType = type;
+			channel.baseAddress       = 0;
+			channel.resetVpb          = DSP_TRUE;
+			channel.loopStartPosition = 100; // Left over from an earlier sample.
+			pc_dsp_host_render_frame(&channel, 1, out.data(), kFrame);
+			check(channel.done == DSP_FALSE, "a generated wave ignores a stale sample length");
+			return std::vector<s16>(out);
+		};
+		int squareErrors = 0, pulseErrors = 0, sawErrors = 0, triangleErrors = 0, sineErrors = 0;
+		const std::vector<s16> square = render(0), pulse = render(3), saw = render(1), triangle = render(4), sine = render(7);
+		for (int i = 0; i < static_cast<int>(kFrame); ++i) {
+			const int step = i % 32;
+			squareErrors += std::abs(square[i * 2] - (step < 16 ? 0x2000 : -0x2000)) > 2;
+			pulseErrors += std::abs(pulse[i * 2] - (step < 8 ? 0x2000 : -0x2000)) > 2;
+			sawErrors += std::abs(saw[i * 2] - (step < 16 ? step : step - 32) * 1024) > 2;
+			triangleErrors += std::abs(triangle[i * 2] - static_cast<s16>(tables[320 + step * 2]) / 2) > 2;
+			sineErrors += std::abs(sine[i * 2] - static_cast<s16>(tables[256 + step * 2]) / 2) > 2;
+		}
+		check(squareErrors == 0, "wave 0 is a 50% square");
+		check(pulseErrors == 0, "wave 3 is a 25% square");
+		check(sawErrors == 0, "wave 1 is a saw");
+		check(triangleErrors == 0, "wave 4 plays the triangle table");
+		check(sineErrors == 0, "wave 7 plays the sine table");
+		for (const u16 type : { u16(11), u16(12) }) {
+			const std::vector<s16> first = render(type), second = render(type);
+			check(*std::max_element(first.begin(), first.end()) > 1000, "a noise wave is audible");
+			check(first != second, "a noise wave changes from one frame to the next");
+		}
+		pc_dsp_host_set_tables(nullptr, nullptr);
 	}
 
 	pc_dsp_host_shutdown();
