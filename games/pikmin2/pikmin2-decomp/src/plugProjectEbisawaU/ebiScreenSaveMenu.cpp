@@ -9,6 +9,10 @@
 #include "ebi/E2DGraph.h"
 #include "Controller.h"
 
+#ifdef PIKI_PC_PORT
+extern "C" void pc_gfx_p2_2d_widen_noclip(int on);
+#endif
+
 static const char name[] = "ebiScreenSaveMenu";
 
 namespace ebi {
@@ -207,7 +211,14 @@ void TSaveMenu::doDraw()
 		graf2->fillBox(box);
 	}
 
+#ifdef PIKI_PC_PORT
+	// Entra y sale por un lado de la ventana: sin recorte a 4:3.
+	pc_gfx_p2_2d_widen_noclip(1);
+#endif
 	mScreenObj->draw(*gfx, *graf);
+#ifdef PIKI_PC_PORT
+	pc_gfx_p2_2d_widen_noclip(0);
+#endif
 }
 
 /**

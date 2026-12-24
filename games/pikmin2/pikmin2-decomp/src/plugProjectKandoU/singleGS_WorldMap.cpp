@@ -362,6 +362,15 @@ void SelectState::draw(SingleGameSection* game, Graphics& gfx)
 		gfx.mPerspGraph.setPort();
 		particle2dMgr->draw(4, 0);
 
+#ifdef PIKI_PC_PORT
+		// Pantallas anchas: el marco y la foto del mapa solo existen en el
+		// 4:3 (alargados se estiran en lineas): laterales con la tela de
+		// "Mas cosas". Antes de draw4th: las preguntas entran por un lado de
+		// la ventana y la tela las taparia.
+		gfx.mPerspGraph.setPort();
+		pcSidesDraw();
+#endif
+
 		gfx.mPerspGraph.setPort();
 		static_cast<Game::WorldMap::Base*>(mWorldMap)->draw4th(gfx);
 
@@ -370,13 +379,6 @@ void SelectState::draw(SingleGameSection* game, Graphics& gfx)
 
 		gfx.mPerspGraph.setPort();
 		particle2dMgr->draw(0, 0);
-#ifdef PIKI_PC_PORT
-		// Pantallas anchas: el marco y la foto del mapa solo existen en el
-		// 4:3 (alargados se estiran en lineas): laterales con la tela de
-		// "Mas cosas".
-		gfx.mPerspGraph.setPort();
-		pcSidesDraw();
-#endif
 
 		if (sParentHeapFreeSize && sParentHeapFreeSize_Last && (sParentHeapFreeSize != sParentHeapFreeSize_Last)) {
 			gfx.mOrthoGraph.setPort();

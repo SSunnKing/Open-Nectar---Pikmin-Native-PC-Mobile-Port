@@ -8,6 +8,10 @@
 #include "trig.h"
 #include "pc_menu_tap.h"
 
+#ifdef PIKI_PC_PORT
+extern "C" void pc_gfx_p2_2d_widen_noclip(int on);
+#endif
+
 namespace og {
 namespace newScreen {
 
@@ -247,8 +251,15 @@ void ObjSMenuPauseVS::doDraw(Graphics& gfx)
 {
 	if (mScreenPause) {
 		J2DPerspGraph* graf = &gfx.mPerspGraph;
+#ifdef PIKI_PC_PORT
+		// Entra y sale por un lado de la ventana: sin recorte a 4:3.
+		pc_gfx_p2_2d_widen_noclip(1);
+#endif
 		mScreenPause->draw(gfx, *graf);
 		mMenuMgr->draw(graf);
+#ifdef PIKI_PC_PORT
+		pc_gfx_p2_2d_widen_noclip(0);
+#endif
 	}
 }
 

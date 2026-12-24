@@ -10,6 +10,10 @@
 #include "System.h"
 #include "Controller.h"
 
+#ifdef PIKI_PC_PORT
+extern "C" void pc_gfx_p2_2d_widen_noclip(int on);
+#endif
+
 namespace og {
 namespace newScreen {
 // clang-format off
@@ -673,12 +677,19 @@ void ObjAnaDemo::doDraw(Graphics& gfx)
 	if (mState != 0) {
 		J2DPerspGraph* graf         = &gfx.mPerspGraph;
 		P2DScreen::Mgr_tuning* scrn = mScreen;
+#ifdef PIKI_PC_PORT
+		// Entra y sale por un lado de la ventana: sin recorte a 4:3.
+		pc_gfx_p2_2d_widen_noclip(1);
+#endif
 		if (scrn) {
 			scrn->draw(gfx, *graf);
 		}
 		if (mMenuMgr) {
 			mMenuMgr->draw(graf);
 		}
+#ifdef PIKI_PC_PORT
+		pc_gfx_p2_2d_widen_noclip(0);
+#endif
 	}
 }
 
