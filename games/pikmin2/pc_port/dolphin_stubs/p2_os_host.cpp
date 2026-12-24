@@ -30,6 +30,7 @@
 #include "pc_speedrun.h"
 #include "dolphin_stubs/pc_host_readable_os.h"
 #include "pc_exit_after.h"
+#include "pc_host_alloc.h"
 
 RenderModeInfo gPcRenderInfoStore = {};
 
@@ -1775,17 +1776,8 @@ void DVDInit() { printf("[PC Port] DVDInit()\n"); }
 // STL path helpers must not allocate from the game's tiny DVD/ARAM worker
 // heaps (operator new routes through JKRHeap::sCurrentHeap). The earlier
 // version cleared the *global* sCurrentHeap from the DVD thread, racing the
-// main thread's becomeCurrentHeap(). This is a thread-local flag that
-// operator new consults instead (JKRHeap.cpp, pc_host_alloc_active()).
-struct PcHostAllocScope {
-	bool mPrev;
-	PcHostAllocScope()
-	    : mPrev(pc_host_alloc_active())
-	{
-		pc_host_alloc_set(true);
-	}
-	~PcHostAllocScope() { pc_host_alloc_set(mPrev); }
-};
+// main thread's becomeCurrentHeap(). PcHostAllocScope sets a thread-local flag
+// that operator new consults instead (JKRHeap.cpp, pc_host_alloc_active()).
 
 BOOL DVDOpen(char* filename, DVDFileInfo* fileInfo)
 {

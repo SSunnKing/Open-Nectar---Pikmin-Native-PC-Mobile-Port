@@ -763,22 +763,35 @@ if(PIKMIN2_ENABLE_PORT_LAYER)
             ${PC_PORT_DIR}/timing/pc_render_phase.cpp
         )
 
-        # Touch layer lists vs section heaps (issue #238). Links the real
-        # JKRHeap/JKRExpHeap (and their global operator new/delete) so a section
-        # heap can be made current and torn down around the touch calls.
+        # The real JKRHeap/JKRExpHeap (and their global operator new/delete), for
+        # tests that make a section heap current around the code they check.
+        add_library(p2_test_jkr_heap OBJECT
+            ${PIKMIN2_DECOMP_DIR}/src/JSystem/JKernel/JKRHeap.cpp
+            ${PIKMIN2_DECOMP_DIR}/src/JSystem/JKernel/JKRExpHeap.cpp
+            ${PIKMIN2_DECOMP_DIR}/src/JSystem/JKernel/JKRDisposer.cpp
+            ${PIKMIN2_DECOMP_DIR}/src/JSystem/JSupport/JSUList.cpp
+        )
+        target_compile_options(p2_test_jkr_heap PRIVATE ${LEGACY_COMPILE_OPTIONS})
+        target_include_directories(p2_test_jkr_heap PRIVATE ${PC_PORT_DIR})
+
+        # Custom character data vs section heaps.
+        pikmin2_add_host_test(p2_custom_character_heap_test
+            ${PC_PORT_DIR}/pc_p2_custom_character_heap_test.cpp
+            ${PC_PORT_DIR}/pc_p2_captains.cpp
+            ${PC_PORT_DIR}/mods/pc_p2_pikmin_models.cpp
+            ${PIKMIN2_DECOMP_DIR}/src/plugProjectKandoU/pcCustomCharacter.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../libs/nectar_assets/src/charpack.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../libs/nectar_assets/src/nhm.cpp
+            $<TARGET_OBJECTS:p2_test_jkr_heap>
+        )
+        target_link_libraries(p2_custom_character_heap_test PRIVATE ${CMAKE_DL_LIBS})
+
+        # Touch layer lists vs section heaps (issue #238).
         if(PIKMIN_TOUCH)
-            add_library(p2_touch_heap_jkr OBJECT
-                ${PIKMIN2_DECOMP_DIR}/src/JSystem/JKernel/JKRHeap.cpp
-                ${PIKMIN2_DECOMP_DIR}/src/JSystem/JKernel/JKRExpHeap.cpp
-                ${PIKMIN2_DECOMP_DIR}/src/JSystem/JKernel/JKRDisposer.cpp
-                ${PIKMIN2_DECOMP_DIR}/src/JSystem/JSupport/JSUList.cpp
-            )
-            target_compile_options(p2_touch_heap_jkr PRIVATE ${LEGACY_COMPILE_OPTIONS})
-            target_include_directories(p2_touch_heap_jkr PRIVATE ${PC_PORT_DIR})
             pikmin2_add_host_test(p2_touch_heap_test
                 ${PC_PORT_DIR}/touch/pc_touch_heap_test.cpp
                 ${PC_PORT_DIR}/touch/pc_touch.cpp
-                $<TARGET_OBJECTS:p2_touch_heap_jkr>
+                $<TARGET_OBJECTS:p2_test_jkr_heap>
             )
             target_include_directories(p2_touch_heap_test PRIVATE
                 ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb
