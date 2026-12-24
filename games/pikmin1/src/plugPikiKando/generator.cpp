@@ -12,6 +12,7 @@
 #include "sysNew.h"
 #include "teki.h"
 #if defined(PIKI_PC_PORT)
+#include "mods/pc_mission.h"
 #include "settings/pc_settings.h"
 #include "system.h"
 #endif
@@ -28,6 +29,14 @@ DEFINE_ERROR(17)
  * @note UNUSED Size: 0000F4
  */
 DEFINE_PRINT("generator");
+
+// The day that respawn delays count from.
+#if defined(PIKI_PC_PORT)
+// A custom map counts its own days, and the story clock stands still in it.
+#define GENERATOR_DAY() (pc_mission_active() ? pc_mission_day() : gameflow.mWorldClock.mCurrentDay)
+#else
+#define GENERATOR_DAY() (gameflow.mWorldClock.mCurrentDay)
+#endif
 
 bool Generator::ramMode;
 GenObjectFactory* GenObjectFactory::factory;
@@ -462,7 +471,7 @@ Generator::Generator()
 	mAliveCount          = 0;
 	initCore("");
 	mIsRamReadDisabled = true;
-	mLatestSpawnDay    = gameflow.mWorldClock.mCurrentDay;
+	mLatestSpawnDay    = GENERATOR_DAY();
 	setDayLimit(-1);
 }
 
@@ -609,12 +618,12 @@ void Generator::init()
 	}
 
 	if (ramMode && (mCarryOverFlags & GENCARRY_SaveSpawnCount)) {
-		if (gameflow.mWorldClock.mCurrentDay >= mLatestSpawnDay + mRespawnInterval) {
+		if (GENERATOR_DAY() >= mLatestSpawnDay + mRespawnInterval) {
 			// we're due to respawn afresh.
-			PRINT("****** RESET DAY (curr=%d / save=%d interval=%d)\n", gameflow.mWorldClock.mCurrentDay, mLatestSpawnDay,
+			PRINT("****** RESET DAY (curr=%d / save=%d interval=%d)\n", GENERATOR_DAY(), mLatestSpawnDay,
 			      mRespawnInterval);
 			// set our latest spawn day
-			mLatestSpawnDay = gameflow.mWorldClock.mCurrentDay;
+			mLatestSpawnDay = GENERATOR_DAY();
 
 			// spawn afresh based on spawn type
 			if (mGenType) {
@@ -624,7 +633,7 @@ void Generator::init()
 			return;
 		}
 
-		PRINT("****** NUM FUKKATU (curr=%d / save=%d interval=%d) count=%d\n", gameflow.mWorldClock.mCurrentDay, mLatestSpawnDay,
+		PRINT("****** NUM FUKKATU (curr=%d / save=%d interval=%d) count=%d\n", GENERATOR_DAY(), mLatestSpawnDay,
 		      mRespawnInterval, mAliveCount);
 
 		// respawn just however many we had alive last time
@@ -739,7 +748,7 @@ void Generator::informDeath(Creature* creature)
 
 	if (mAliveCount <= 0) {
 		mAliveCount     = 0;
-		mLatestSpawnDay = gameflow.mWorldClock.mCurrentDay;
+		mLatestSpawnDay = GENERATOR_DAY();
 	}
 }
 

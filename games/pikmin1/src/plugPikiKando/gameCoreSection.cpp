@@ -1541,7 +1541,10 @@ static void pcFinishObject(Creature* c)
 
 // Mapas propios con generadores del juego: su caché (la que la historia guarda
 // al acabar el día) va al guardado de la misión, en el hueco de Impact Site
-// (el StageInfo de la arena). La de la historia se aparta y se devuelve.
+// (la caché solo tiene huecos para las zonas de la historia, y el StageInfo de
+// la arena es el del modo desafío). La de la historia se aparta y se devuelve.
+static const u32 kPcArenaCacheStage = STAGE_Practice;
+
 static std::vector<u8> pcGenCacheSnapshot()
 {
 	std::vector<u8> buf(GENCACHE_HEAP_SIZE + 4096);
@@ -1590,7 +1593,7 @@ static void pcMissionSaveGenCache()
 	if (!any) return;
 	const std::vector<u8> keep = pcGenCacheSnapshot();
 	generatorCache->initGame();
-	generatorCache->beginSave(flowCont.mCurrentStage->mStageIndex);
+	generatorCache->beginSave(kPcArenaCacheStage);
 	FOREACH_NODE_REUSE(Generator, generatorList->mGenListHead->mChild, gen)
 	{
 		if (gen->mCarryOverFlags & GENCARRY_SaveGenerator) generatorCache->saveGenerator(gen);
@@ -1707,13 +1710,20 @@ static void pcCustomSpawnEntities(MapMgr* map)
 		if (o.kind >= PC_VS_OBJ_GATE_SOFT) {
 			const int type = o.kind == PC_VS_OBJ_GATE_SOFT ? OBJTYPE_SluiceSoft : o.kind == PC_VS_OBJ_GATE_HARD ? OBJTYPE_SluiceHard : OBJTYPE_SluiceBomb;
 			if (BuildingItem* gate = static_cast<BuildingItem*>(itemMgr->birth(type))) {
-				gate->mNumStages = o.kind == PC_VS_OBJ_GATE_BOMB ? 2 : 3;
+				// Tres etapas, como todas las del juego: con menos no se hunde del todo.
+				gate->mNumStages = 3;
 				gate->init(pos);
+				gate->mMaxHealth     = o.life; // startAI la llena; sin ella cae al primer golpe
 				gate->mFaceDirection = o.face;
 				gate->mSRT.r.set(0.0f, o.face, 0.0f);
 				gate->startAI(0);
 				if (gate->mWayPoint) gate->mWayPoint->setFlag(false);
 				pcLoadObjectState(gate, i); // golpes de otro día
+				if (gate->mMaxHealth <= 0.0f && !gate->isCompleted()) {
+					// Partida de una versión en la que las puertas no tenían vida.
+					gate->mNumStages = 3;
+					gate->mHealth = gate->mMaxHealth = o.life;
+				}
 				pcVsWatch(gate, o.reaction, VS_TRIGGER_Building);
 				sCustomObjects.push_back({ i, gate });
 			}
@@ -1830,8 +1840,9 @@ static void pcVsSetupBases(MapMgr* map)
 		pc_vs_arena_gate(player, pos, face);
 		pos.y = map->getMinY(pos.x, pos.z, true);
 		if (BuildingItem* gate = static_cast<BuildingItem*>(itemMgr->birth(OBJTYPE_SluiceBomb))) {
-			gate->mNumStages = 2;
+			gate->mNumStages = 3;
 			gate->init(pos);
+			gate->mMaxHealth     = nectar::gateLife(nectar::MAPOBJ_GateBomb);
 			gate->mFaceDirection = face;
 			gate->mSRT.r.set(0.0f, face, 0.0f);
 			gate->startAI(0);
@@ -2212,6 +2223,7 @@ void GameCoreSection::initStage()
 
 	PRINT("--------------- GeneratorCache : preload start\n");
 	memStat->start("genCache");
+	u32 cacheStage = flowCont.mCurrentStage->mStageIndex;
 #if defined(PIKI_PC_PORT)
 	// Arena (VS y mapas propios): nada de la caché de la historia; en misiones,
 	// la suya de los días anteriores. La de la historia vuelve tras cargar.
@@ -2220,10 +2232,11 @@ void GameCoreSection::initStage()
 	if (pcArena) {
 		pcStoryGenCache = pcGenCacheSnapshot();
 		generatorCache->initGame();
+		cacheStage = kPcArenaCacheStage;
 		if (pc_mission_active() && !pc_mission_gen_cache().empty()) pcGenCacheRestore(pcUnhex(pc_mission_gen_cache()));
 	}
 #endif
-	const bool hasAuthoritativeStageCache = generatorCache->preload(flowCont.mCurrentStage->mStageIndex);
+	const bool hasAuthoritativeStageCache = generatorCache->preload(cacheStage);
 	memStat->end("genCache");
 	PRINT("--------------- GeneratorCache : preload done\n");
 
@@ -2525,7 +2538,7 @@ void GameCoreSection::initStage()
 	generatorList->createRamGenerators();
 
 	memStat->start("genCache");
-	generatorCache->load(flowCont.mCurrentStage->mStageIndex);
+	generatorCache->load(cacheStage);
 	memStat->end("genCache");
 #if defined(PIKI_PC_PORT)
 	if (pcArena) pcGenCacheRestore(pcStoryGenCache);

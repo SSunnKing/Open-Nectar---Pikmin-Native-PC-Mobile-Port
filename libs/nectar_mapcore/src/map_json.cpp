@@ -903,7 +903,7 @@ bool expandMap(const MapDoc& d, MapData& m, std::string& error, bool validate)
 		m.course    = d.course;
 		{
 			// Generadores del escenario: a su .gen, con la posición del editor.
-			std::vector<std::vector<std::uint8_t>> def, plants;
+			std::vector<std::vector<std::uint8_t>> def, init, plants;
 			auto emit = [&](const DocGen& g) {
 				std::vector<std::uint8_t> raw = fromBase64(g.data);
 				if (raw.size() < kGenPosOffset + 12) throw std::runtime_error(tr("generador roto"));
@@ -913,7 +913,10 @@ bool expandMap(const MapDoc& d, MapData& m, std::string& error, bool validate)
 					std::memcpy(&v, &pos[k], 4);
 					for (int b = 0; b < 4; b++) raw[kGenPosOffset + std::size_t(k) * 4 + std::size_t(b)] = std::uint8_t(v >> (24 - 8 * b));
 				}
-				(g.file == "plants" ? plants : def).push_back(std::move(raw));
+				// Los que guardan su estado (bit 0 de carryOver, GENCARRY_SaveGenerator) van
+				// a init.gen: en default.gen saldrían otra vez cada día, además del guardado.
+				const bool saved = raw[15] & 1;
+				(g.file == "plants" ? plants : saved ? init : def).push_back(std::move(raw));
 				GenSettings s;
 				if (readGenSettings(g, s)) {
 					if (s.object == "teki") m.genTekis += s.maxCount();
@@ -936,6 +939,7 @@ bool expandMap(const MapDoc& d, MapData& m, std::string& error, bool validate)
 				}
 			}
 			if (!def.empty()) m.genDefault = writeGen(def);
+			if (!init.empty()) m.genInit = writeGen(init);
 			if (!plants.empty()) m.genPlants = writeGen(plants);
 		}
 		m.minX      = float(d.minX);
@@ -1646,6 +1650,7 @@ bool readGenSettings(const DocGen& g, GenSettings& out)
 	Generator gen;
 	if (!parseOne(fromBase64(g.data), gen)) return false;
 	out.object = genIdString(gen.object.kind);
+	out.item   = gen.object.name;
 	out.area   = genIdString(gen.area.kind);
 	out.type   = genIdString(gen.type.kind);
 	if (out.object == "teki") out.teki = gen.object.type;
@@ -1719,14 +1724,24 @@ const std::vector<ObjectInfo>& objectKinds()
 		{ "slope_up", "Rampa de subida", "objects/bridge/slp_u_4.mod", "Los Pikmin la construyen para subir a un sitio alto." },
 		{ "slope_down", "Rampa de bajada", "objects/bridge/slp_d_4.mod", "Los Pikmin la construyen para bajar de un sitio alto." },
 		{ "push_rock", "Bloque que se empuja", "objects/hinderrock/cube10.mod", "Hacen falta 10 Pikmin para moverlo. Tapa caminos." },
-		{ "gate_soft", "Puerta de papel", "objects/gate/gt_soft.mod", "Los Pikmin la derriban a golpes." },
-		{ "gate_hard", "Puerta de piedra", "objects/gate/gt_hard.mod", "Muy resistente: los Pikmin tardan mucho en derribarla." },
-		{ "gate_bomb", "Puerta de roca negra", "objects/gate/gt_hard.mod", "Solo se rompe con rocas bomba (Pikmin amarillos)." },
+		{ "gate_soft", "Puerta de papel blanca", "objects/gate/gt_soft.mod", "Los Pikmin la derriban a golpes." },
+		{ "gate_hard", "Puerta de papel negra", "objects/gate/gt_soft.mod", "Muy resistente: los Pikmin tardan mucho en derribarla." },
+		{ "gate_bomb", "Puerta de piedra", "objects/gate/gt_hard.mod", "Solo se rompe con rocas bomba (Pikmin amarillos)." },
 		{ "key", "Llave", "objects/key.mod", "El capitán la coge al tocarla. Sirve para abrir una puerta con cerradura." },
 		{ "key_door", "Puerta con cerradura", "objects/door.mod", "Se abre si el capitán la toca llevando una llave (y la gasta)." },
 		{ "nectar", "Fuente de néctar", "objects/fl_water/fl_water.mod", "Cae una gota de néctar de vez en cuando: los Pikmin que la beben florecen." },
 	};
 	return list;
+}
+
+float gateLife(int kind)
+{
+	switch (kind) {
+	case MAPOBJ_GateSoft: return 36.0f;
+	case MAPOBJ_GateHard: return 73.0f;
+	case MAPOBJ_GateBomb: return 120.0f;
+	default: return 0.0f;
+	}
 }
 
 const std::vector<ShipPartInfo>& shipParts()

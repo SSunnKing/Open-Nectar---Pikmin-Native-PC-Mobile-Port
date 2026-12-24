@@ -575,6 +575,16 @@ void ItemMgr::initialise()
 
 	memStat->start("sluice shape");
 
+#if defined(PIKI_PC_PORT)
+	// The black gates borrow the model of the light ones. Disc levels always have
+	// both, but a custom map can use a black gate alone.
+	if (useObjType(OBJTYPE_SluiceHard)) {
+		addUseList(OBJTYPE_SluiceSoft);
+	}
+	if (useObjType(OBJTYPE_SluiceBombHard)) {
+		addUseList(OBJTYPE_SluiceBomb);
+	}
+#endif
 	if (useObjType(OBJTYPE_SluiceSoft)) {
 		mItemShapes[8] = new ItemShapeObject(gameflow.loadShape("objects/gate/gt_soft.mod", true), "gate", "gate.bin");
 		registerClass(OBJTYPE_SluiceSoft, nullptr, 0);

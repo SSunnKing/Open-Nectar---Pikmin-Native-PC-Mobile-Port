@@ -158,10 +158,10 @@ bool describe(const nectar::Generator& g, nectar::DocGen& out)
 			{ "kusa", "Hierba que se arranca", "objects/weeds/weed1.mod" },
 			{ "rockgen", "Piedras", "objects/weeds/stone2.mod" },
 			{ "weeds", "Hierbajos", "objects/weeds/weed1.mod" },
-			{ "sluice soft", "Puerta de papel", "objects/gate/gt_soft.mod" },
-			{ "sluice hard", "Puerta de piedra", "objects/gate/gt_hard.mod" },
-			{ "sluice bombhard", "Puerta de roca negra", "objects/gate/gt_hard.mod" },
-			{ "sluice bomb", "Puerta de roca", "objects/gate/gt_hard.mod" },
+			{ "sluice soft", "Puerta de papel blanca", "objects/gate/gt_soft.mod" },
+			{ "sluice hard", "Puerta de papel negra", "objects/gate/gt_soft.mod" },
+			{ "sluice bombhard", "Puerta de piedra negra", "objects/gate/gt_hard.mod" },
+			{ "sluice bomb", "Puerta de piedra", "objects/gate/gt_hard.mod" },
 			{ "water", "Néctar", "objects/water/water.mod" },
 		};
 		for (const Item& it : items) {
@@ -497,7 +497,17 @@ const std::vector<GameGenChoice>& gameGenCatalog(const std::string& dataDir)
 			}
 		}
 	}
-	for (const std::string& key : order) sList.push_back(best[key].choice);
+	for (const std::string& key : order) {
+		GameGenChoice& c = best[key].choice;
+		// Algún nivel deja apagado (cero) el grupo que sirve de plantilla: puesto en
+		// un mapa no sacaría nada.
+		nectar::GenSettings s;
+		if (nectar::readGenSettings(c.gen, s) && s.hasCount && s.count < 1) {
+			s.count = std::max(1, s.minCount);
+			nectar::writeGenSettings(c.gen, s);
+		}
+		sList.push_back(c);
+	}
 	std::stable_sort(sList.begin(), sList.end(), [](const GameGenChoice& a, const GameGenChoice& b) { return a.category < b.category; });
 	return sList;
 }

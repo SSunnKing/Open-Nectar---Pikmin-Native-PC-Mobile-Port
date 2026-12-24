@@ -39,4 +39,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR OR (PIKMIN_BUILD_TESTS AND
     add_executable(nectar_mapcore_blocks_test tests/map_blocks_test.cpp)
     target_link_libraries(nectar_mapcore_blocks_test PRIVATE nectar_mapcore)
     add_test(NAME nectar_mapcore_blocks_test COMMAND nectar_mapcore_blocks_test)
+    # Los generadores del mapa llegan al compilado, y las puertas tienen vida.
+    add_executable(nectar_mapcore_generators_test tests/map_generators_test.cpp)
+    target_link_libraries(nectar_mapcore_generators_test PRIVATE nectar_mapcore)
+    add_test(NAME nectar_mapcore_generators_test COMMAND nectar_mapcore_generators_test)
 endif()

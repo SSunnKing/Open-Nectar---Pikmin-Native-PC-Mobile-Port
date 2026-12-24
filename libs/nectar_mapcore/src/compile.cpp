@@ -799,16 +799,18 @@ bool buildIni(const MapData& map, const GameFileReader& read, const std::string&
 bool compileMap(const MapData& map, const GameFileReader& read, const std::string& modPath, CompiledMap& result, std::string& error)
 {
 	result = CompiledMap();
+	// Con terreno del editor o con un escenario del juego: los generadores son los del mapa.
+	result.genDefault = map.genDefault;
+	result.genInit    = map.genInit;
+	result.genPlants  = map.genPlants;
 	if (!map.course.empty()) {
-		// Escenario del juego: su .mod tal cual (geometría, colisión y caminos)
-		// y sus generadores; lo de VS lo pone el juego encima.
+		// Escenario del juego: su .mod tal cual (geometría, colisión y caminos);
+		// lo de VS lo pone el juego encima.
 		if (!read(map.course, result.mod) || result.mod.empty()) {
 			error = tr("falta o no se puede leer ") + map.course + tr(" (en assets/dataDir)");
 			return false;
 		}
 		if (!buildIni(map, read, modPath, result.ini, error)) return false;
-		result.genDefault = map.genDefault;
-		result.genPlants  = map.genPlants;
 		return true;
 	}
 	const std::string& sourceMod = map.sourceMod;

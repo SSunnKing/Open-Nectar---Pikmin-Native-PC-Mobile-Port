@@ -187,6 +187,7 @@ struct DocGen {
 /// tocar lo demás: solo se reescriben los parámetros que ya tiene.
 struct GenSettings {
 	std::string object; ///< "teki", "boss", "plnt", "item", "work", "piki"...
+	std::string item;   ///< "item" y "work": cuál ("bomb", "sluice hard"...)
 	std::string area;   ///< "pint" (en el punto) o "circ" (en un círculo)
 	std::string type;   ///< "1one" (uno), "aton" (varios a la vez) o "irnd" (entre mín. y máx.)
 	int teki = -1, boss = -1;
@@ -412,6 +413,9 @@ struct MapEnemy {
 };
 enum MapObjectKind { MAPOBJ_Bridge, MAPOBJ_BridgeLong, MAPOBJ_SlopeUp, MAPOBJ_SlopeDown, MAPOBJ_PushRock, MAPOBJ_GateSoft, MAPOBJ_GateHard, MAPOBJ_GateBomb,
                      MAPOBJ_Key, MAPOBJ_KeyDoor, MAPOBJ_Nectar };
+/// Vida de una puerta, en horas de trabajo de un Pikmin, como en los niveles del
+/// juego (una roca bomba quita 120). 0 si no es una puerta que se derriba.
+float gateLife(int kind);
 struct MapObject {
 	int kind;
 	float x, z, face, push;
@@ -511,7 +515,9 @@ struct MapData {
 	float startHour = 0, endHour = 0; ///< 0 = las del juego
 	std::string course;                               ///< ver MapDoc::course
 	std::string dir;                                  ///< ver MapDoc::dir
-	std::vector<std::uint8_t> genDefault, genPlants; ///< .gen listos (vacíos = sin)
+	/// .gen listos (vacíos = sin). genInit: los que el juego recuerda de un día a
+	/// otro, que solo lee si no hay nada guardado.
+	std::vector<std::uint8_t> genDefault, genInit, genPlants;
 	int genTekis = 0, genBosses = 0; ///< enemigos y jefes que pueden sacar los generadores
 	float minX, maxX, minZ, maxZ, wallHeight, cell;
 	float sunDir[3];

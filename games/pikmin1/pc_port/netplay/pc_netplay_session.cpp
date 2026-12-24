@@ -628,7 +628,7 @@ void compute_local_hello()
 	}
 	if (sCfg.mode != xfer::kModeVs) return;
 	// VS: both PCs must compile the very same map (pc_vs_arena), so the
-	// handshake compares the digest of the compiled .mod and .ini.
+	// handshake compares the digest of the compiled .mod, .ini and .gen files.
 	if (!sCfg.vsMapFile) pc_vs_map_select(pc_settings_get_vs_map());
 	if (const char* why = pc_vs_arena_prepare()) {
 		printf("[netplay] refusing session: the VS map cannot be played: %s\n", why);
@@ -642,6 +642,17 @@ void compute_local_hello()
 	pc_netplay_sha::Sha256 sha;
 	sha.update(mod, modLen);
 	sha.update(ini, iniLen);
+	{
+		const u8* gens[3];
+		size_t gensLen[3];
+		pc_vs_arena_compiled_gens(gens, gensLen);
+		for (int i = 0; i < 3; ++i) {
+			// The length too, so bytes cannot move from one file to the next.
+			const uint32_t len = (uint32_t)gensLen[i];
+			sha.update(reinterpret_cast<const uint8_t*>(&len), sizeof(len));
+			sha.update(gens[i], gensLen[i]);
+		}
+	}
 	// The places the sim spawns things from (bases, Onions, pellets, pieces,
 	// enemies, objects...) come from the map, not from the compiled files.
 	// Every spot struct is 4-byte fields only, so its bytes are its value.

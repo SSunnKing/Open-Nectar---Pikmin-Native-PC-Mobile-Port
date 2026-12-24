@@ -8,6 +8,10 @@
 #include "PikiState.h"
 #include "UtEffect.h"
 #include "gameflow.h"
+#if defined(PIKI_PC_PORT)
+#include "mods/pc_mission.h"
+#include "pc_coop.h"
+#endif
 
 /**
  * @todo: Documentation
@@ -195,7 +199,12 @@ int ActBreakWall::breakWall()
 	}
 
 	int timeSinceLastAttack = (PC_WORK_MINUTE() - mStartAttackTime + 60) % 60;
+#if defined(PIKI_PC_PORT)
+	// VS and custom maps borrow the Impact Site's stage record, not its tutorial rule.
+	if (flowCont.mCurrentStage->mStageID == STAGE_Practice && !pc_vs_active() && !pc_mission_active()) {
+#else
 	if (flowCont.mCurrentStage->mStageID == STAGE_Practice) {
+#endif
 		timeSinceLastAttack = 1;
 	}
 
