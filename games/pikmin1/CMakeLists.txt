@@ -1710,6 +1710,15 @@ if(PIKMIN_BUILD_TESTS)
             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     endif()
 
+    # Card calls against a save folder the system refuses to examine.
+    add_executable(pc_card_folder_error_test
+        ../../tests/pc_card_folder_error_test.cpp
+        pc_port/dolphin_stubs/card_stubs.cpp
+        pc_port/dolphin_stubs/pc_card_save_root.cpp)
+    target_include_directories(pc_card_folder_error_test PRIVATE pc_port)
+    target_compile_options(pc_card_folder_error_test PRIVATE ${NATIVE_COMPILE_OPTIONS})
+    add_test(NAME pc_card_folder_error_test COMMAND pc_card_folder_error_test)
+
     # Photo mode camera convention (no stage needed)
     add_executable(pc_photo_mode_test pc_port/pc_photo_mode_test.cpp pc_port/pc_photo_mode.cpp)
     target_include_directories(pc_photo_mode_test PRIVATE ${SDL2_INCLUDE_DIRS} pc_port)
