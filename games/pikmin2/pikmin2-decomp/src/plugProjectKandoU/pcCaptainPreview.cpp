@@ -6,6 +6,7 @@
 #include "pc_p2_captain_preview.h"
 #include "pc_p2_captains.h"
 #include "pc_p2_custom_characters.h"
+#include "pc_host_alloc.h"
 
 #include "JSystem/J3D/J3DAnmLoader.h"
 #include "JSystem/J3D/J3DDrawBuffer.h"
@@ -154,7 +155,10 @@ J3DModel* loadCustom(int character)
 	sHeap->becomeCurrentHeap();
 	J3DModel* model = new J3DModel(sData[PC_P2_CHAR_OLIMAR], 0, 1);
 	prev->becomeCurrentHeap();
-	sCustomModel[character] = model;
+	{
+		PcHostAllocScope hostAlloc; // el mapa vive más que la sección
+		sCustomModel[character] = model;
+	}
 	pc_p2_custom_bind_model(model, pc_p2_custom_character_model(character));
 	return model;
 }

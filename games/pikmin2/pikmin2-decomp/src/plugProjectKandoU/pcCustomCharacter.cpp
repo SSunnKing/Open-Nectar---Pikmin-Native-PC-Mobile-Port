@@ -4,6 +4,7 @@
 // formas se dibuja el pack NHM con las matrices de sus huesos, como
 // pc_hd_model_draw_custom en Pikmin 1 (pc_port/mods/pc_hd_models.cpp).
 #include "pc_p2_custom_characters.h"
+#include "pc_host_alloc.h"
 
 #include "JSystem/J3D/J3DJoint.h"
 #include "JSystem/J3D/J3DMaterial.h"
@@ -244,6 +245,7 @@ Binding* bindingOf(J3DModel* model)
 
 void pc_p2_custom_bind_model(J3DModel* model, const char* nhmPath)
 {
+	PcHostAllocScope hostAlloc; // los mapas y packs viven más que la sección
 	if (!model) return;
 	if (!nhmPath || !*nhmPath) {
 		sModels.erase(model);
@@ -257,6 +259,7 @@ void pc_p2_custom_bind_model(J3DModel* model, const char* nhmPath)
 
 void pc_p2_custom_bind_model_data(J3DModelData* data, const char* nhmPath, const unsigned char* rgb)
 {
+	PcHostAllocScope hostAlloc; // los mapas y packs viven más que la sección
 	if (!data) return;
 	if (!nhmPath || !*nhmPath) {
 		sData.erase(data);
@@ -271,6 +274,7 @@ void pc_p2_custom_bind_model_data(J3DModelData* data, const char* nhmPath, const
 
 const float (*pc_p2_custom_joint_mtx(J3DModel* model, int joint))[4]
 {
+	PcHostAllocScope hostAlloc; // los mapas y packs viven más que la sección
 	if (!model || joint < 0) return nullptr;
 	Binding* b = bindingOf(model);
 	Pack* p    = b ? pack(b->path) : nullptr;
@@ -300,6 +304,7 @@ void pc_p2_custom_unbind_all(void)
 
 bool pc_p2_custom_draw_packet(J3DMatPacket* packet)
 {
+	PcHostAllocScope hostAlloc; // los mapas y packs viven más que la sección
 	J3DShapePacket* shape = packet ? packet->getShapePacket() : nullptr;
 	J3DModel* model       = shape ? shape->getModel() : nullptr;
 	if (!model) return false;

@@ -45,6 +45,10 @@ void character(const fs::path& root, const char* id, const char* name, const cha
 
 } // namespace
 
+// pc_host_alloc.h: sin heaps JKR en esta prueba.
+bool pc_host_alloc_active() { return false; }
+void pc_host_alloc_set(bool) {}
+
 int main()
 {
 	const fs::path root = fs::temp_directory_path() / "p2_custom_characters_test";

@@ -2,6 +2,7 @@
 // (nectar_assets/charpack) y cuál usa cada color según los ajustes.
 
 #include "pc_p2_pikmin_models.h"
+#include "pc_host_alloc.h"
 
 #include "nectar_assets/charpack.h"
 #include "settings/pc_settings.h"
@@ -28,6 +29,7 @@ const unsigned char kTint[PC_P2_PIKMIN_MODEL_COLOURS][3] = {
 void ensure()
 {
 	if (sScanned) return;
+	PcHostAllocScope hostAlloc; // la lista vive más que la sección
 	sScanned = true;
 	sPacks.clear();
 	// El juego corre en su carpeta (ahí están assets/ y Load/).
