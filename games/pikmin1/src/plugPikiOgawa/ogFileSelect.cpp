@@ -297,7 +297,9 @@ void zen::ogScrFileSelectMgr::UpDateYesNoWindow()
 	if (mDataAnimationTimer < 0.25f) {
 		mDataAnimationTimer += gsys->getFrameTime();
 		f32 t = mDataAnimationTimer / 0.25f;
-#if defined(VERSION_GPIP01)
+#if defined(VERSION_GPIP01) || defined(PIKI_PC_PORT)
+		// PC: the frame time varies, so the last step runs past the end. Without PAL's limit
+		// the closing alpha drops below 0 and wraps to almost opaque black.
 		if (t >= 1.0f) {
 			t = 1.0f;
 		}
