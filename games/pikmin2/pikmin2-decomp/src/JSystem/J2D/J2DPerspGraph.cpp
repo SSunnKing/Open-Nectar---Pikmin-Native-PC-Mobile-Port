@@ -12,6 +12,7 @@ f32 gPcHudWideK    = 0.0f;   // >1: 2D en perspectiva sin deformar (aspecto vent
 f32 gPcHudWideW    = 640.0f; // tamano del espacio de paneles
 f32 gPcHudWideH    = 480.0f;
 bool gPcHudAnchor  = false;  // ademas, cada pantalla va a su borde (HUD)
+bool gPcHudDrawn   = false;  // el HUD anclado se ha dibujado en esta pasada (draw_Ogawa2D)
 bool gPcBgStretch  = false;  // fondos de pantalla completa estirados (no prolongados)
 extern "C" float pc_gfx_get_current_aspect_ratio(void);
 extern "C" void pc_gfx_p2_set_2d_widen(float k);
@@ -22,6 +23,7 @@ extern "C" void pc_gfx_p2_2d_widen_noclip(int on);
 void pcHudWideBegin(J2DPerspGraph*)
 {
 	gPcHudAnchor = true;
+	gPcHudDrawn  = true;
 	pc_gfx_p2_2d_widen_noclip(1);
 }
 

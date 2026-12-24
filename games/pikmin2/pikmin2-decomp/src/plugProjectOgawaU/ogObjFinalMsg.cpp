@@ -13,6 +13,10 @@
 #include "Controller.h"
 #include "trig.h"
 
+#ifdef PIKI_PC_PORT
+extern "C" void pc_gfx_p2_2d_widen_noclip(int on);
+#endif
+
 namespace og {
 namespace newScreen {
 
@@ -182,8 +186,15 @@ void ObjFinalMsg::doDraw(Graphics& gfx)
 {
 	if (mScreen) {
 		J2DGrafContext* persp = &gfx.mPerspGraph;
+#ifdef PIKI_PC_PORT
+		// Entra y sale por un lado de la ventana: sin recorte a 4:3.
+		pc_gfx_p2_2d_widen_noclip(1);
+#endif
 		mScreen->draw(gfx, *persp);
 		mMenuMgr->draw(persp);
+#ifdef PIKI_PC_PORT
+		pc_gfx_p2_2d_widen_noclip(0);
+#endif
 	}
 }
 

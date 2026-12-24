@@ -8,6 +8,10 @@
 #include "Game/gamePlayData.h"
 #include "Game/GameSystem.h"
 
+#ifdef PIKI_PC_PORT
+extern "C" void pc_gfx_p2_2d_widen_noclip(int on);
+#endif
+
 static const int unusedArray[] = { 0, 0, 0 };
 static const char name[]       = "movieMessage";
 
@@ -1474,6 +1478,10 @@ void TControl::draw(Graphics& gfx)
 {
 	if (mMessageWindow && mModeFlag != MODEFLAG_Inactive) {
 		gfx.mPerspGraph.setPort();
+#ifdef PIKI_PC_PORT
+		// Entra y sale por un lado de la ventana: sin recorte a 4:3.
+		pc_gfx_p2_2d_widen_noclip(1);
+#endif
 		mMessageWindow->draw(gfx, gfx.mPerspGraph);
 		if (mPaneMgDemo) {
 			Mtx* mtx = &gfx.mPerspGraph.mPosMtx;
@@ -1481,6 +1489,9 @@ void TControl::draw(Graphics& gfx)
 			GXLoadPosMtxImm(*mtx, 0);
 		}
 		mPodIcon->draw(gfx, gfx.mPerspGraph);
+#ifdef PIKI_PC_PORT
+		pc_gfx_p2_2d_widen_noclip(0);
+#endif
 	}
 }
 
