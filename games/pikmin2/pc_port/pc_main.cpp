@@ -320,6 +320,8 @@ extern "C" void pc_crash_handler(int sig, siginfo_t* info, void* ucontext)
 		execl(sPcCrashLauncher, sPcCrashLauncher, "--crash-report", sPcCrashPath, (char*)nullptr);
 		_exit(127);
 	}
+#else
+	pc_android_flush_log();
 #endif
 
 	signal(sig, SIG_DFL);
@@ -616,7 +618,7 @@ int main(int argc, char* argv[])
 	}
 
 #ifdef __ANDROID__
-	if (!pc_android_init()) {
+	if (!pc_android_init("pikmin2.log")) {
 		printf("[PC Port Fatal Error] Android storage unavailable\n");
 		return 1;
 	}

@@ -617,6 +617,12 @@ if(PIKMIN2_ENABLE_PORT_LAYER)
         pikmin2_add_host_test(p2_pad_filter_test
             ${PC_PORT_DIR}/pc_pad_filter_test.cpp
         )
+        # The log file Android builds keep for the crash report (POSIX files)
+        if(NOT WIN32)
+            pikmin2_add_host_test(p2_log_file_test
+                ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/pc_log_file_test.cpp
+            )
+        endif()
         # Readable host memory for the GX bounds (issue #45: macOS has no /proc)
         pikmin2_add_host_test(p2_host_readable_test
             ${CMAKE_CURRENT_SOURCE_DIR}/../pikmin1/pc_port/dolphin_stubs/pc_host_readable_test.cpp

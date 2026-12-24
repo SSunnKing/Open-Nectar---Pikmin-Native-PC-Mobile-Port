@@ -1,5 +1,6 @@
 #ifdef __ANDROID__
 #include "pc_android.h"
+#include "pc_log_file.h"
 
 #include <SDL.h>
 #include <SDL_syswm.h>
@@ -12,20 +13,26 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <sched.h>
+#include <atomic>
 #include <vector>
 
 namespace {
 
 constexpr const char* kLogTag = "OpenNectar";
 std::string sGameDir;
+PcLogFile sLogFile;
+std::atomic<int> sLogPipe { -1 };
 
 // Un hilo lee de una tubería a la que apuntan stdout y stderr y vuelca cada
 // línea a logcat. Es el truco habitual: el port informa de todo por printf y
-// sin esto en Android no se ve nada.
+// sin esto en Android no se ve nada. Lo mismo va al log de la carpeta del
+// juego, que el launcher añade al informe de crash; primero al archivo, para
+// que esté escrito cuando el proceso muera.
 void* logcatPump(void* arg)
 {
 	const int fd = static_cast<int>(reinterpret_cast<intptr_t>(arg));
@@ -37,6 +44,7 @@ void* logcatPump(void* arg)
 			if (n < 0 && errno == EINTR) continue;
 			break;
 		}
+		sLogFile.write(buf, static_cast<size_t>(n));
 		for (ssize_t i = 0; i < n; ++i) {
 			if (buf[i] == '\n') {
 				__android_log_write(ANDROID_LOG_INFO, kLogTag, line.c_str());
@@ -61,6 +69,7 @@ bool redirectStdioToLogcat()
 	dup2(fds[1], STDOUT_FILENO);
 	dup2(fds[1], STDERR_FILENO);
 	close(fds[1]);
+	sLogPipe.store(fds[0]);
 	pthread_t thread;
 	if (pthread_create(&thread, nullptr, logcatPump, reinterpret_cast<void*>(static_cast<intptr_t>(fds[0]))) != 0)
 		return false;
@@ -137,7 +146,7 @@ void pinGameThreadToBigCores()
 
 } // namespace
 
-bool pc_android_init()
+bool pc_android_init(const char* logFile)
 {
 	redirectStdioToLogcat();
 
@@ -181,6 +190,7 @@ bool pc_android_init()
 		printf("[Android] cannot use game dir %s: %s\n", sGameDir.c_str(), strerror(errno));
 		return false;
 	}
+	if (!sLogFile.open(logFile)) printf("[Android] cannot write %s: %s\n", logFile, strerror(errno));
 	const std::string save = sGameDir + "/save";
 	ensureDir(save);
 	setenv("NECTAR_SAVE_DIR", save.c_str(), 1);
@@ -212,6 +222,16 @@ bool pc_android_init()
 		       strerror(errno));
 	}
 	return true;
+}
+
+void pc_android_flush_log()
+{
+	for (int i = 0; i < 50; ++i) {
+		int pending = 0;
+		if (ioctl(sLogPipe.load(), FIONREAD, &pending) != 0 || pending == 0) break;
+		usleep(10000);
+	}
+	usleep(10000); // lo último leído de la tubería puede no estar aún en el archivo
 }
 
 const char* pc_android_game_dir() { return sGameDir.c_str(); }

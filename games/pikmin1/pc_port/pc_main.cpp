@@ -83,7 +83,7 @@ int main(int argc, char* argv[])
     // Logcat, carpeta del juego y ruta de guardado: antes de que nada abra un
     // fichero o escriba un mensaje. Sin carpeta no hay assets, y sin assets el
     // juego no arranca: mejor decirlo que caer más adelante sin explicación.
-    if (!pc_android_init()) {
+    if (!pc_android_init("pikmin.log")) {
         printf("[PC Port Fatal Error] Android storage unavailable\n");
         return 1;
     }
