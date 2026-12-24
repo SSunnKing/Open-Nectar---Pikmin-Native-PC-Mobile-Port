@@ -244,8 +244,14 @@ static void setGraphGX(void* vertexData, int pikminColor, u8 alpha)
 	u32 graphColor = reinterpret_cast<u32&>(og_piki_lines_color[pikminColor]);
 
 	// Mask out existing alpha and replace it
+#if defined(PIKI_PC_PORT)
+	// GXColor1u32 consumes the host-memory representation of RGBA on PC: alpha is the top byte.
+	graphColor &= 0x00FFFFFF;
+	graphColor |= u32(alpha) << 24;
+#else
 	graphColor &= 0xFFFFFF00;
 	graphColor |= alpha;
+#endif
 
 	int startHour, endHour;
 	if (!playerState) {
@@ -299,6 +305,7 @@ static void setGraphGX(void* vertexData, int pikminColor, u8 alpha)
 			GXPosition2s16(x, y);
 			GXColor1u32(graphColor);
 		}
+		GXEnd();
 	}
 }
 
