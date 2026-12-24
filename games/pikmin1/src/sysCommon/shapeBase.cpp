@@ -22,6 +22,7 @@
 #include "timers.h"
 #include <stddef.h>
 #if defined(PIKI_PC_PORT)
+#include "pc_cine_cut_hold.h"
 #include "pc_photo_mode.h"
 #include "timing/pc_render_phase.h"
 #include "netplay/pc_netplay_present.h"
@@ -681,6 +682,29 @@ void CamDataInfo::update(f32 currentFrame, immut Matrix4f& mtx)
 #endif
 	mCamera.calcLookAt(mCamera.mPosition, mCamera.mFocus, nullptr);
 }
+
+#if defined(PIKI_PC_PORT)
+/**
+ * @brief The frame to pose the scene at, so that no camera track is blended across a cut.
+ */
+f32 CamDataInfo::pcHoldAtCut(f32 frame)
+{
+	if (!mSceneData || !mSceneData->mCameraAnimations) {
+		return frame;
+	}
+
+	const AnimParam* tracks[] = { &mCamPosAnims[0], &mCamPosAnims[1], &mCamPosAnims[2],   &mCamLatAnims[0],
+		                          &mCamLatAnims[1], &mCamLatAnims[2], &mCamTwistAnims[0], &mCamFovyAnims[0] };
+	for (const AnimParam* track : tracks) {
+		const f32 held = pc_cine_hold_at_cut(mSceneData->mCameraAnimations->mData + track->mDataOffset, track->mEntryNum,
+		                                     track->mFlags == 0 ? 3 : 4, frame);
+		if (held != frame) {
+			return held;
+		}
+	}
+	return frame;
+}
+#endif
 
 /**
  * @todo: Documentation

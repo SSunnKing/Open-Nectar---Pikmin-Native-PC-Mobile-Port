@@ -536,6 +536,16 @@ BOOL CinematicPlayer::update()
 		mCurrentSceneFrame = 0.0f;
 	}
 
+	f32 sampleFrame = mCurrentSceneFrame;
+#if defined(PIKI_PC_PORT)
+	// A tick between two whole frames must not blend the shots on both sides of
+	// a camera cut. Events, sound and the clock keep the real frame.
+	if (mCurrentData && mCurrentData->mNumCameras > 0) {
+		sampleFrame = mCurrentData->mCameraData[0].pcHoldAtCut(mCurrentSceneFrame);
+	}
+	mPcSampleFrame = sampleFrame;
+#endif
+
 	if (mCurrentData) {
 		int i;
 		// update camera and lights
@@ -546,10 +556,10 @@ BOOL CinematicPlayer::update()
 			mCurrentData->mCameraData[i].mCameraLookAt    = mCameraLookAt;
 			mCurrentData->mCameraData[i].mUseStaticCamera = mUseStaticCamera;
 			mCurrentData->mCameraData[i].mStaticLookAt    = mStaticLookAt;
-			mCurrentData->mCameraData[i].update(mCurrentSceneFrame, mWorldMtx);
+			mCurrentData->mCameraData[i].update(sampleFrame, mWorldMtx);
 		}
 		for (i = 0; i < mCurrentData->mNumLights; i++) {
-			mCurrentData->mLightData[i].update(mCurrentSceneFrame);
+			mCurrentData->mLightData[i].update(sampleFrame);
 		}
 	}
 
@@ -594,6 +604,12 @@ void CinematicPlayer::refresh(Graphics& gfx)
 	gfx.calcViewMatrix(mWorldMtx, mtx);
 	gfx.mMatRenderMask = (MATFLAG_Opaque | MATFLAG_AlphaTest | MATFLAG_AlphaBlend);
 
+#if defined(PIKI_PC_PORT)
+	f32* sampleFrame = &mPcSampleFrame;
+#else
+	f32* sampleFrame = &mCurrentSceneFrame;
+#endif
+
 	if (mCurrentScene) {
 		FOREACH_NODE(ActorInstance, mCurrentScene->mActorList.mChild, actor)
 		{
@@ -629,10 +645,10 @@ void CinematicPlayer::refresh(Graphics& gfx)
 				for (int i = 0; i < 4; i++) {
 					wide.mMtx[0][i] *= pcK;
 				}
-				actor->refresh(wide, gfx, !(actor->mFlags & CAF_NoSync) ? &mCurrentSceneFrame : nullptr);
+				actor->refresh(wide, gfx, !(actor->mFlags & CAF_NoSync) ? sampleFrame : nullptr);
 			} else
 #endif
-			actor->refresh(mtx, gfx, !(actor->mFlags & CAF_NoSync) ? &mCurrentSceneFrame : nullptr);
+			actor->refresh(mtx, gfx, !(actor->mFlags & CAF_NoSync) ? sampleFrame : nullptr);
 #ifdef PIKI_PC_PORT
 			pc_gfx_perf_scope_end();
 #endif

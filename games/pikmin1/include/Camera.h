@@ -229,6 +229,9 @@ public:
 	// Último rumbo horizontal fiable de la cámara (ver CamDataInfo::update).
 	f32 mPcStableYaw   = 0.0f;
 	bool mPcHasStableYaw = false;
+
+	/// Frame to draw at `frame`: the earlier key while it falls inside a camera cut.
+	f32 pcHoldAtCut(f32 frame);
 #endif
 };
 

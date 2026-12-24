@@ -452,6 +452,9 @@ public:
 	f32 mCameraBlendRatio;      ///< _2E0
 	bool mUseStaticCamera;      ///< _2E4
 	bool mIsPlaying;            ///< _2E5
+#if defined(PIKI_PC_PORT)
+	f32 mPcSampleFrame = 0.0f; ///< mCurrentSceneFrame, held at a camera cut. Poses the camera, lights and actors.
+#endif
 };
 
 #endif
