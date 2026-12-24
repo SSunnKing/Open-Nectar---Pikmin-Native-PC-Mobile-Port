@@ -7330,6 +7330,8 @@ static inline uint64_t hash_bytes(uint64_t h, const void* data, size_t bytes) {
 // report runs that a real batcher could not merge, which is the one error that
 // would make this measurement worse than useless.
 static uint64_t compute_batch_state_key_full();
+// The same key without the TEV colour registers, set together with the full one.
+static uint64_t sStateKeySansTevRegisters = 0;
 static bool statekey_check_enabled() {
     static const bool enabled = std::getenv("PIKMIN_STATEKEY_CHECK") != nullptr;
     return enabled;
@@ -7409,7 +7411,6 @@ static uint64_t compute_batch_state_key_full() {
     h = hash_bytes(h, &sAlphaOp, sizeof(sAlphaOp));
     h = hash_bytes(h, &sAlphaRef0, sizeof(sAlphaRef0));
     h = hash_bytes(h, &sAlphaRef1, sizeof(sAlphaRef1));
-    h = hash_bytes(h, sTevRegisters, sizeof(sTevRegisters));
     h = hash_bytes(h, sKonstColors, sizeof(sKonstColors));
     h = hash_bytes(h, &sNumTevStages, sizeof(sNumTevStages));
     const int stages = sNumTevStages < static_cast<int>(GX_MAXTEVSTAGE) ? sNumTevStages : static_cast<int>(GX_MAXTEVSTAGE);
@@ -7438,7 +7439,8 @@ static uint64_t compute_batch_state_key_full() {
         default:                          primClass = 0; break;
     }
     h = hash_bytes(h, &primClass, sizeof(primClass));
-    return h;
+    sStateKeySansTevRegisters = h;
+    return hash_bytes(h, sTevRegisters, sizeof(sTevRegisters));
 }
 
 // Called once per draw while PIKMIN_TICK_STATS is on. Splits run breaks by
@@ -7466,6 +7468,18 @@ static bool     sBatchOpen = false;
 static uint64_t sBatchKey  = 0;
 static GLenum   sBatchMode = GL_TRIANGLES;
 static uint32_t sBatchPrims = 0;   // primitives merged into the open batch
+
+// A particle effect gives every particle its own colour in the TEV registers.
+// A primitive that differs from the open batch in nothing else joins it as a
+// new run: the vertices of all runs go to the GPU in one upload, and the flush
+// writes the registers of a run just before it draws it. One upload for each
+// particle cost far more than the draws themselves with glBufferSubData.
+struct TevRegisterRun {
+    size_t firstVertex; // in sBatchVerts
+    float registers[4][4];
+};
+static uint64_t sBatchKeySansTevRegisters = 0;
+static std::vector<TevRegisterRun> sBatchRuns; // the runs after the first one
 
 // Everything becomes GL_TRIANGLES (or GL_LINES) so that consecutive primitives
 // of different topologies can still share one draw. Order is preserved
@@ -7630,6 +7644,13 @@ static void vbo_ring_frame_begin() {
     }
 }
 
+static void write_tev_registers(const float (&regs)[4][4]) {
+    glUniform4f_ptr(sLoc.tevPrev, regs[GX_TEVPREV][0], regs[GX_TEVPREV][1], regs[GX_TEVPREV][2], regs[GX_TEVPREV][3]);
+    glUniform4f_ptr(sLoc.tevReg0, regs[GX_TEVREG0][0], regs[GX_TEVREG0][1], regs[GX_TEVREG0][2], regs[GX_TEVREG0][3]);
+    glUniform4f_ptr(sLoc.tevReg1, regs[GX_TEVREG1][0], regs[GX_TEVREG1][1], regs[GX_TEVREG1][2], regs[GX_TEVREG1][3]);
+    glUniform4f_ptr(sLoc.tevReg2, regs[GX_TEVREG2][0], regs[GX_TEVREG2][1], regs[GX_TEVREG2][2], regs[GX_TEVREG2][3]);
+}
+
 // Draws whatever has accumulated. Safe to call at any time: a no-op when no
 // batch is open, which is what makes it cheap to place at every flush point.
 void pc_gfx_flush_batch(void) {
@@ -7637,12 +7658,14 @@ void pc_gfx_flush_batch(void) {
         sBatchOpen  = false;
         sBatchPrims = 0;
         sBatchVerts.clear();
+        sBatchRuns.clear();
         return;
     }
     if (!sBatchOpen || sBatchVerts.empty()) {
         sBatchOpen  = false;
         sBatchPrims = 0;
         sBatchVerts.clear();
+        sBatchRuns.clear();
         return;
     }
 
@@ -7708,23 +7731,33 @@ void pc_gfx_flush_batch(void) {
     // restore this one. Bind it here too, so the batch never depends on that.
     // sStreamVAO is 0 (the default VAO) everywhere except macOS.
     if (sStreamVAO != 0 && glBindVertexArray_ptr) glBindVertexArray_ptr(sStreamVAO);
-    glDrawArrays(sBatchMode, firstVertex, (GLsizei)sBatchVerts.size());
+    const size_t draws = sBatchRuns.size() + 1;
+    glDrawArrays(sBatchMode, firstVertex, (GLsizei)(sBatchRuns.empty() ? sBatchVerts.size() : sBatchRuns[0].firstVertex));
+    // As in apply_draw_state: a cache that lost its program would skip a write.
+    if (!sBatchRuns.empty() && sUC == &sScratchUniformSet && sCurrentProgram != 0) select_uniform_cache(sCurrentProgram);
+    for (size_t i = 0; i < sBatchRuns.size(); ++i) {
+        const size_t begin = sBatchRuns[i].firstVertex;
+        const size_t end   = i + 1 < sBatchRuns.size() ? sBatchRuns[i + 1].firstVertex : sBatchVerts.size();
+        write_tev_registers(sBatchRuns[i].registers);
+        glDrawArrays(sBatchMode, firstVertex + GLint(begin), GLsizei(end - begin));
+    }
     gl_error_checkpoint("batch draw");
 
     if (profiling) {
         sSubmitDrawMs += submit_clock_ms() - t1;
-        ++sSubmitDraws;
+        sSubmitDraws += draws;
         sSubmitVerts += sBatchVerts.size();
     }
-    ++sPerfDraws;
+    sPerfDraws += draws;
     sPerfVertices += sBatchVerts.size();
     if (sPerfCurrentScope >= 0) {
-        ++sPerfScopes[sPerfCurrentScope].draws;
+        sPerfScopes[sPerfCurrentScope].draws += draws;
         sPerfScopes[sPerfCurrentScope].vertices += sBatchVerts.size();
     }
     sVboWriteOffset += vertexBytes;
 
     sBatchVerts.clear();
+    sBatchRuns.clear();
     sBatchOpen  = false;
     sBatchPrims = 0;
 }
@@ -7890,14 +7923,7 @@ static void apply_draw_state(bool profilingSubmit, double stateT0) {
     glUniform1f_ptr(sLoc.alphaRef1, sAlphaRef1);
     if (sLoc.outTint >= 0) glUniform3f_ptr(sLoc.outTint, sOutTint[0], sOutTint[1], sOutTint[2]);
     if (sLoc.perPixel >= 0) glUniform1i_ptr(sLoc.perPixel, sPerPixelLighting ? 1 : 0);
-    glUniform4f_ptr(sLoc.tevPrev, sTevRegisters[GX_TEVPREV][0], sTevRegisters[GX_TEVPREV][1],
-                   sTevRegisters[GX_TEVPREV][2], sTevRegisters[GX_TEVPREV][3]);
-    glUniform4f_ptr(sLoc.tevReg0, sTevRegisters[GX_TEVREG0][0], sTevRegisters[GX_TEVREG0][1],
-                   sTevRegisters[GX_TEVREG0][2], sTevRegisters[GX_TEVREG0][3]);
-    glUniform4f_ptr(sLoc.tevReg1, sTevRegisters[GX_TEVREG1][0], sTevRegisters[GX_TEVREG1][1],
-                   sTevRegisters[GX_TEVREG1][2], sTevRegisters[GX_TEVREG1][3]);
-    glUniform4f_ptr(sLoc.tevReg2, sTevRegisters[GX_TEVREG2][0], sTevRegisters[GX_TEVREG2][1],
-                   sTevRegisters[GX_TEVREG2][2], sTevRegisters[GX_TEVREG2][3]);
+    write_tev_registers(sTevRegisters);
     for (int i = 0; i < 4; i++) {
         glUniform4f_ptr(sLoc.konst[i], sKonstColors[i][0], sKonstColors[i][1],
                         sKonstColors[i][2], sKonstColors[i][3]);
@@ -8334,8 +8360,8 @@ void pc_gfx_end(void) {
     const bool profilingSubmit = pc_tick_profiler_enabled();
     const double submitT0      = profilingSubmit ? submit_clock_ms() : 0.0;
 
-    // The state key decides everything: identical state means this primitive
-    // joins the open batch and no GL call is made at all. The hash is charged
+    // The state key decides everything: identical state, or other TEV colours
+    // only, means this primitive joins the open batch and no GL call is made. The hash is charged
     // to gl:uniforms on purpose, so the uniform cost it replaces is never
     // flattered by moving work out of the measured span.
     const uint64_t stateKey  = compute_batch_state_key();
@@ -8346,7 +8372,14 @@ void pc_gfx_end(void) {
         note_batch_run(stateKey, sGlStateEpoch);
     }
 
-    if (sBatchOpen && batching_enabled() && stateKey == sBatchKey && batchMode == sBatchMode) {
+    if (sBatchOpen && batching_enabled() && sStateKeySansTevRegisters == sBatchKeySansTevRegisters && batchMode == sBatchMode) {
+        if (stateKey != sBatchKey) {
+            TevRegisterRun run;
+            run.firstVertex = sBatchVerts.size();
+            memcpy(run.registers, sTevRegisters, sizeof(run.registers));
+            sBatchRuns.push_back(run);
+            sBatchKey = stateKey;
+        }
         append_primitive_to_batch();
         ++sBatchPrims;
         sInPrimitive = false;
@@ -8381,6 +8414,7 @@ void pc_gfx_end(void) {
     // Uniforms for this state are now on the GPU. Open the batch; the draw
     // happens at the next flush, with these same uniforms still bound.
     sBatchKey   = stateKey;
+    sBatchKeySansTevRegisters = sStateKeySansTevRegisters;
     sBatchMode  = batchMode;
     sBatchOpen  = true;
     sBatchPrims = 1;
