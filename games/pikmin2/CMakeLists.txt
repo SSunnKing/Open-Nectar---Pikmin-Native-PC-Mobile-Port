@@ -668,6 +668,9 @@ if(PIKMIN2_ENABLE_PORT_LAYER)
         pikmin2_add_host_test(p2_captain_preview_layout_test
             ${PC_PORT_DIR}/pc_p2_captain_preview_layout_test.cpp
         )
+        pikmin2_add_host_test(p2_zukan_rows_test
+            ${PC_PORT_DIR}/pc_p2_zukan_rows_test.cpp
+        )
         # Ranuras de los personajes del creador de modelos (Load/Characters).
         pikmin2_add_host_test(p2_custom_characters_test
             ${PC_PORT_DIR}/pc_p2_custom_characters_test.cpp
