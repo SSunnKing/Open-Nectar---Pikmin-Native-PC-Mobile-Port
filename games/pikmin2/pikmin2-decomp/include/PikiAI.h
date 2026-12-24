@@ -824,7 +824,7 @@ struct ActFormation : public Action, virtual Game::SlotChangeListener, virtual S
 	                               // _64 = SlotChangeListener
 	                               // _6C = MotionListener
 #ifdef PIKI_PC_PORT
-	bool pcWaterAhead();
+	bool pcWaterAhead(const Vector3f& goal, f32 reach);
 	bool mPcWaitAshore = false; ///< mod "Blues Only In Water": esperando a que el capitán salga del agua
 #endif
 };

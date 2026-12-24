@@ -13,6 +13,7 @@
 #if defined(PIKI_PC_PORT)
 #include "MapCode.h"
 #include "MapMgr.h"
+#include "pc_shore_probe.h"
 #include "settings/pc_settings.h"
 #endif
 #include <stdlib.h>
@@ -102,6 +103,9 @@ void ActCrowd::init(Creature* target)
 	GameStat::update();
 	mHasRoute = false;
 	mOdometer.start(2.0f, 20.0f);
+#if defined(PIKI_PC_PORT)
+	mPcWaitAshore = false;
+#endif
 }
 
 /**
@@ -243,40 +247,29 @@ void ActCrowd::cleanup()
  */
 #if defined(PIKI_PC_PORT)
 /**
- * @brief ¿Hay agua cerca, entre el Pikmin y su capitán?
+ * @brief ¿Llegaría al agua el Pikmin andando en línea recta hacia `goal`?
  *
- * Sondea el suelo en línea recta hacia el capitán hasta kShoreDistance: así
- * solo se paran los que ya están junto a la orilla, no los que vienen de
- * lejos.
+ * Solo mira hasta `reach`: así se paran los que ya están junto a la orilla, no
+ * los que vienen de lejos. Un muro que no puede subir corta la búsqueda.
  */
-bool ActCrowd::pcWaterAhead()
+bool ActCrowd::pcWaterAhead(const Vector3f& goal, f32 reach)
 {
-	const f32 kShoreDistance = 60.0f;
-	const int kProbes        = 4;
-
-	Vector3f dir = mPiki->mNavi->mSRT.t - mPiki->mSRT.t;
-	dir.y        = 0.0f;
-	f32 len      = dir.length();
-	if (len < 0.001f) {
-		return true;
-	}
-	dir = dir * (1.0f / len);
-
-	for (int i = 1; i <= kProbes; i++) {
-		f32 d = kShoreDistance * i / kProbes;
-		if (d > len) {
-			d = len;
-		}
-		Vector3f p      = mPiki->mSRT.t + dir * d;
+	const Vector3f from = mPiki->mSRT.t;
+	Vector3f dir        = goal - from;
+	dir.y               = 0.0f;
+	const f32 len       = dir.normalise();
+	return pc_shore_ahead(from.y, len < reach ? len : reach, mPiki->mCollisionRadius, [&](float d) -> PcShoreSample {
+		Vector3f p       = from + dir * d;
 		CollTriInfo* tri = mapMgr->getCurrTri(p.x, p.z, true);
-		if (tri && MapCode::getAttribute(tri) == ATTR_Water) {
-			return true;
+		if (!tri) {
+			return { PcShoreSample::None, 0.0f, 0.0f };
 		}
-		if (d >= len) {
-			break;
+		if (MapCode::getAttribute(tri) == ATTR_Water) {
+			return { PcShoreSample::Water, 0.0f, 0.0f };
 		}
-	}
-	return false;
+		// getMinY da el suelo más alto y getMaxY el más bajo.
+		return { PcShoreSample::Ground, mapMgr->getMinY(p.x, p.z, true), mapMgr->getMaxY(p.x, p.z, true) };
+	});
 }
 #endif
 
@@ -319,8 +312,17 @@ int ActCrowd::exec()
 	// Mod "Blues Only In Water": mientras el capitán está en el agua, los que
 	// no son azules siguen andando hasta acercarse a la orilla y ahí se paran,
 	// mirándolo, en vez de meterse. En cuanto sale vuelven a seguirlo.
-	if (pc_settings_get_blues_only_water() && mPiki->mColor != Blue && mPiki->mNavi->mIsInWater
-	    && (mPcWaitAshore || pcWaterAhead())) {
+	// Con el stick del enjambre se mira hacia el hueco al que los manda el
+	// jugador, y en cada tick: si los lleva por tierra, obedecen.
+	bool pcWait = false;
+	if (pc_settings_get_blues_only_water() && mPiki->mColor != Blue && mPiki->mNavi->mIsInWater) {
+		Vector3f goal = mPiki->mNavi->mSRT.t;
+		if (mPiki->mNavi->mCStick.length() > C_NAVI_PARM(mPiki->mNavi, mNeutralStickThreshold) && mPlateMgr->validSlot(mCPlateSlotID)) {
+			goal = mPlateMgr->mSlotList[mCPlateSlotID].mOffsetFromCenter + mPlateMgr->mPlateCenter;
+		}
+		pcWait = pcWaterAhead(goal, mPcWaitAshore ? PC_SHORE_REACH_WAITING : PC_SHORE_REACH);
+	}
+	if (pcWait) {
 		mPiki->mTargetVelocity.set(0.0f, 0.0f, 0.0f);
 		mPiki->mFaceDirection += 2.5f * (angDist(mPiki->mNavi->mFaceDirection, mPiki->mFaceDirection) * gsys->getFrameTime());
 		if (!mPcWaitAshore) {
