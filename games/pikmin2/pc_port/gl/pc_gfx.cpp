@@ -75,6 +75,7 @@ using PcGfxHostVector = std::vector<Value, PcGfxHostAllocator<Value>>;
 #include "pc_tev_shader.h"
 #include "pc_gx_lighting_glsl.h"
 #include "pc_postprocess.h"
+#include "pc_present_path.h"
 #include "pc_texpack.h"
 #include "../timing/pc_render_phase.h"
 #include "../timing/pc_tick_profiler.h"
@@ -730,6 +731,7 @@ static GLuint sNativeDepthStencil = 0;   // renderbuffer, the fallback
 static GLuint sNativeDepthTexture = 0;   // sampled by post-process passes
 static bool sDepthIsTexture       = false;
 static bool sNativeFramebufferReady = false;
+static PcPresentPath sPresentPath;      // copy the frame to the window, or draw it
 static int sRenderWidth = 640;
 static int sRenderHeight = 480;
 static float sRenderScale = 2.0f / 3.0f;
@@ -3441,6 +3443,13 @@ void pc_gfx_init(void) {
     printf("[PC Port] GPU: %s -- %s\n",
            glVendor ? reinterpret_cast<const char*>(glVendor) : "unknown",
            glRenderer ? reinterpret_cast<const char*>(glRenderer) : "unknown");
+    // The window is still the bound framebuffer here. The port asks for no
+    // antialiasing, so samples mean that the graphics driver forces it.
+    GLint windowSamples = 0;
+    glGetIntegerv(GL_SAMPLES, &windowSamples);
+    sPresentPath.draw = windowSamples > 1;
+    printf("[PC Port] Window framebuffer: %d samples%s\n", int(windowSamples),
+           windowSamples > 1 ? " (antialiasing forced by the graphics driver)" : "");
     if (glRenderer) {
         const char* renderer = reinterpret_cast<const char*>(glRenderer);
         const bool integrated = std::strstr(renderer, "Intel") || std::strstr(renderer, "llvmpipe")
@@ -5158,6 +5167,44 @@ void pc_gfx_end_swap_framebuffer(unsigned int bound) {
     if (glBindFramebuffer_ptr) glBindFramebuffer_ptr(GL_FRAMEBUFFER, GLuint(bound));
 }
 
+// Empties GL's error flags and returns the first one. Bounded: without a usable
+// context the error never clears.
+static unsigned take_gl_error() {
+    const GLenum first = glGetError();
+    for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; ++i) { }
+    return unsigned(first);
+}
+
+// The finished frame drawn over the window, where the copy is refused. Leaves
+// the window bound and puts the game's pipeline state back, because the next
+// frame does not restate all of it.
+static void present_as_quad(GLuint texture, GLint x, GLint y, GLint w, GLint h) {
+    if (!ensure_overlay_program()) return;
+    const PcGfxPipelineState pipeline = pc_gfx_get_pipeline_state();
+    GLint viewport[4] = { 0, 0, 0, 0 };
+    GLboolean colourMask[4] = { GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE };
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    glGetBooleanv(GL_COLOR_WRITEMASK, colourMask);
+
+    pc_gfx_overlay_begin();
+    pc_gfx_set_blend_mode(GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, GX_LO_COPY);
+    // The scene texture repeats. Unclamped, the outer pixels would mix with the
+    // opposite edge of the picture, which the copy never does.
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    // Sprites start at the top row and render targets at the bottom one, so a
+    // negative height keeps the picture upright.
+    pc_gfx_overlay_sprite(texture, float(x), float(sDrawableHeight - y), float(w), -float(h),
+                          1.0f, 1.0f, 1.0f, 1.0f, 0.0f);
+    pc_gfx_overlay_end();
+
+    pc_gfx_set_pipeline_state(pipeline);
+    glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    glColorMask(colourMask[0], colourMask[1], colourMask[2], colourMask[3]);
+    glBindFramebuffer_ptr(GL_FRAMEBUFFER, 0);
+}
+
 void pc_gfx_present(void) {
     // El post-proceso crea shaders con std::string: que no tire del heap JKR
     // actual (la Piklopedia lo deja sin memoria libre -> Memory Alloc Error).
@@ -5357,8 +5404,22 @@ void pc_gfx_present(void) {
         glClear(GL_COLOR_BUFFER_BIT);
     }
 
-    glBlitFramebuffer_ptr(0, 0, sRenderWidth, sRenderHeight, outX, outY, outX + outWidth, outY + outHeight,
-                          GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    gl_error_checkpoint("frame before present");
+    const unsigned refused = pc_present_frame(
+        sPresentPath, sRenderWidth, sRenderHeight, outWidth, outHeight,
+        [&] {
+            glBlitFramebuffer_ptr(0, 0, sRenderWidth, sRenderHeight, outX, outY, outX + outWidth, outY + outHeight,
+                                  GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        },
+        [&] {
+            present_as_quad(sourceFramebuffer == sNativeFramebuffer ? sNativeColorTexture : sPostColorTexture,
+                            outX, outY, outWidth, outHeight);
+        },
+        take_gl_error);
+    if (refused != 0) {
+        printf("[PC Port] The window refused the frame copy (GL error 0x%04x, %dx%d to %dx%d). Drawing it instead.\n",
+               refused, sRenderWidth, sRenderHeight, int(outWidth), int(outHeight));
+    }
     dim_window_letterbox(outX, outY, outWidth, outHeight);
 #ifdef GL_TIME_ELAPSED
     if (gpuQuery) {
@@ -9421,6 +9482,9 @@ static void upload_matrix_palette(int slots) {
 // and the resident-mesh path, which has no vertex stream to hand over.
 // stateT0 is the clock at entry when profiling, so gl:program can be split out.
 static void apply_draw_state(bool profilingSubmit, double stateT0) {
+    // Names an error that came before this draw. The first uniform write below
+    // would take the blame for it.
+    gl_error_checkpoint("work since the last draw");
     // Pick the program for this material first: every uniform below is written
     // through sLoc, which describes whichever program is now bound.
     use_program_for_current_state();
