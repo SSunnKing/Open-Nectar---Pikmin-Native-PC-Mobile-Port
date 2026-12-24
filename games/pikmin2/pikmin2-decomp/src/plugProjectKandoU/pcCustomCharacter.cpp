@@ -304,7 +304,6 @@ void pc_p2_custom_unbind_all(void)
 
 bool pc_p2_custom_draw_packet(J3DMatPacket* packet)
 {
-	PcHostAllocScope hostAlloc; // los mapas y packs viven más que la sección
 	J3DShapePacket* shape = packet ? packet->getShapePacket() : nullptr;
 	J3DModel* model       = shape ? shape->getModel() : nullptr;
 	if (!model) return false;
@@ -312,6 +311,9 @@ bool pc_p2_custom_draw_packet(J3DMatPacket* packet)
 	// cada modelo se dibuja en su primer paquete.
 	Binding* b = bindingOf(model);
 	if (!b) return false;
+	// Los mapas y packs viven más que la sección. Aquí y no al entrar: buscar no
+	// reserva, y esta función corre con cada paquete que dibuja el juego.
+	PcHostAllocScope hostAlloc;
 	Pack* p           = pack(b->path);
 	const Skeleton* s = p ? skeleton(model->getModelData(), b->path, *p) : nullptr;
 	if (!s) return false; // sin pack válido, el modelo del juego
