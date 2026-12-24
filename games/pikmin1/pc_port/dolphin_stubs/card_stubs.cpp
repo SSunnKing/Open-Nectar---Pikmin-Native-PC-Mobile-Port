@@ -136,8 +136,11 @@ CARDStat loadStat(s32 channel, const std::string& name)
 		// compares those bytes against the disc and refuses a file that does
 		// not match, so it kept deleting and recreating its own save. Heal
 		// such a record on read rather than make anyone start over.
+		// The launcher keeps the disc's own region (GPIP) on a save it imports,
+		// but this port reports one ID in every build. A Pikmin record of any
+		// region is ours, or the game would skip that save and overwrite it.
 		static const u8 kNoGame[4] = { 0, 0, 0, 0 };
-		if (std::memcmp(stored.gameName, kNoGame, sizeof(kNoGame)) == 0) {
+		if (std::memcmp(stored.gameName, kNoGame, sizeof(kNoGame)) == 0 || std::memcmp(stored.gameName, "GPI", 3) == 0) {
 			std::memcpy(stored.gameName, stat.gameName, sizeof(stored.gameName));
 			std::memcpy(stored.company, stat.company, sizeof(stored.company));
 		}
