@@ -75,6 +75,7 @@ using PcGfxHostVector = std::vector<Value, PcGfxHostAllocator<Value>>;
 #include "pc_tev_shader.h"
 #include "pc_gx_lighting_glsl.h"
 #include "pc_gx_texgen.h"
+#include "pc_mesh_arena.h"
 #include "pc_postprocess.h"
 #include "pc_present_path.h"
 #include "pc_texpack.h"
@@ -1182,6 +1183,12 @@ static size_t sMeshArenaCapacity = size_t(48) << 20;
 static size_t sMeshArenaUsed = 0;
 static bool   sMeshArenaReady = false;
 static GLsync sMeshArenaResetFence = nullptr;
+static PcMeshArenaRecycle sMeshArenaRecycle;
+// Listas cuyos arrays de vertices cambian una y otra vez (J3D deforma en
+// CPU con doble buffer): se reconstruian en cada tick y en los frames
+// intermedios se dibujaban por la ruta de la cache, con otra pose (Louie
+// duplicado en los cinematicos). Tras unos cambios se quedan en la ruta CPU.
+static PcGfxHostMap<const void*, u8> sMeshRebuilds;
 static PcGfxHostVector<Vertex> sMeshBuild;      // the list being built, triangle-expanded
 static PcGfxHostVector<Vertex> sMeshPrimModel;  // model-space copy of the primitive in flight
 static uint32_t sMeshDrawsThisFrame = 0;
@@ -11364,7 +11371,11 @@ static void mesh_arena_reset() {
 }
 
 void pc_gfx_invalidate_resident_meshes(void) {
-    if (!sResidentMeshes.empty()) mesh_arena_reset();
+    // The addresses come back with other models: forget the meshes and the
+    // rebuild counts now. The space itself waits for the next frame.
+    sResidentMeshes.clear();
+    sMeshRebuilds.clear();
+    sMeshArenaRecycle.request(sFrameSerial);
 }
 
 void pc_gfx_invalidate_cpu_range(const void* addr, size_t bytes) {
@@ -11482,11 +11493,7 @@ static void pc_gfx_call_display_list_impl(const void* list, u32 nbytes) {
     }
 
     // Resident mesh already built for this list and these inputs: draw it.
-    // Listas cuyos arrays de vertices cambian una y otra vez (J3D deforma en
-    // CPU con doble buffer): se reconstruian en cada tick y en los frames
-    // intermedios se dibujaban por la ruta de la cache, con otra pose (Louie
-    // duplicado en los cinematicos). Tras unos cambios se quedan en la ruta CPU.
-    static PcGfxHostMap<const void*, u8> sMeshRebuilds;
+    if (sMeshArenaRecycle.take(sFrameSerial)) mesh_arena_reset();
     bool cacheCandidate = mesh_cache_enabled();
     if (cacheCandidate) {
         auto rebuilt = sMeshRebuilds.find(list);
