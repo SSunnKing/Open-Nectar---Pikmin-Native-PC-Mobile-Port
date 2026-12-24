@@ -1158,6 +1158,8 @@ static Creature* pcVsSpawnEnemy(MapMgr* map, int tekiType, int bossType, f32 x, 
 	pers.mNestPosition  = pos;
 	pers.mFaceDirection = face;
 	pers.setF(TekiPersonality::FLT_TerritoryRange, 250.0f);
+	// Como en el disco: con 0, el nido de Honeywisp nunca suelta el suyo.
+	if (tekiType == TEKI_Mizigen) pers.setI(TekiPersonality::INT_Parameter0, -2);
 	teki->mPersonality->input(pers);
 	teki->reset();
 	teki->startAI(0);
