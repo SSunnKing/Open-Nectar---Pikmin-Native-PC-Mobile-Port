@@ -51,6 +51,11 @@ namespace {
 
 namespace platform = pikmin::launcher::platform;
 using pikmin::launcher::assetsReady;
+using pikmin::launcher::pikmin2AssetsReady;
+using pikmin::launcher::pikmin2FilesPresent;
+using pikmin::launcher::pikmin2InstallNotice;
+using pikmin::launcher::pikmin2Marked;
+using pikmin::launcher::pikmin2NeedsRepair;
 
 // Windows exige la extensión .exe; el resto de sistemas usan el nombre pelado.
 #ifdef _WIN32
@@ -814,7 +819,10 @@ bool installPikmin2Assets(const fs::path& image, const fs::path& gameDirectory, 
         failure = "Could not create the install folder: " + ec.message();
         return false;
     }
-    if (fs::exists(finalAssets)) {
+    // An install that lost files the game needs cannot start: the new one
+    // replaces it, once the image has been extracted and checked.
+    const bool repair = pikmin2NeedsRepair(gameDirectory);
+    if (fs::exists(finalAssets) && !repair) {
         failure = "An assets folder already exists at " + finalAssets.string()
                 + ". It will not be overwritten automatically.";
         return false;
@@ -840,9 +848,7 @@ bool installPikmin2Assets(const fs::path& image, const fs::path& gameDirectory, 
         failure = "Extraction failed: " + error;
         return false;
     }
-    if (!fs::is_directory(partialAssets / "user") || !fs::is_regular_file(partialAssets / "AudioRes/Conductor.arc")
-        || !fs::is_directory(partialAssets / "AudioRes/Seqs")
-        || !fs::is_regular_file(partialAssets / "message/font_foreign.szs")) { // #169
+    if (!pikmin2FilesPresent(partialAssets)) {
         fs::remove_all(partialAssets, ec);
         failure = "The image is incomplete or modified (missing Pikmin 2 files). Use a full, unmodified dump (not NKit or trimmed).";
         return false;
@@ -852,6 +858,7 @@ bool installPikmin2Assets(const fs::path& image, const fs::path& gameDirectory, 
         marker << identity.gameId << "\nextracted_from=" << image.filename().string() << '\n';
     }
     if (progressCallback) progressCallback(100, "Finishing installation...");
+    if (repair) fs::remove_all(finalAssets, ec);
     ec = pikmin::launcher::finalizeAssets(partialAssets, finalAssets);
     if (ec) {
         failure = "Could not finish the installation: " + ec.message()
@@ -1006,7 +1013,8 @@ fs::path installDirFile() { return nectar::paths::userFolderConfigFile("install_
 fs::path rememberedInstallDirectory() { return nectar::paths::readStoredPath(installDirFile()); }
 
 pikmin::launcher::DefaultInstallDirectoryRequest makeDefaultInstallDirectoryRequest(
-    const fs::path& sourceDirectory, bool launcherInInstallFolder, const fs::path& pikmin1Directory, bool forPikmin2)
+    const fs::path& sourceDirectory, bool launcherInInstallFolder, const fs::path& pikmin1Directory, bool forPikmin2,
+    const fs::path& pikmin2Directory = {})
 {
     pikmin::launcher::DefaultInstallDirectoryRequest request;
     request.launcherDirectory             = sourceDirectory;
@@ -1016,14 +1024,17 @@ pikmin::launcher::DefaultInstallDirectoryRequest makeDefaultInstallDirectoryRequ
     request.defaultDataRoot               = defaultDataRoot();
     request.pikmin1InstallDirectory       = pikmin1Directory;
     request.forPikmin2                    = forPikmin2;
+    request.pikmin2Directory              = pikmin2Directory;
     return request;
 }
 
 fs::path defaultInstallDirectory(const fs::path& sourceDirectory, bool launcherInInstallFolder,
-                                 const fs::path& pikmin1Directory, bool forPikmin2)
+                                 const fs::path& pikmin1Directory, bool forPikmin2,
+                                 const fs::path& pikmin2Directory = {})
 {
     return pikmin::launcher::resolveDefaultInstallDirectory(
-        makeDefaultInstallDirectoryRequest(sourceDirectory, launcherInInstallFolder, pikmin1Directory, forPikmin2));
+        makeDefaultInstallDirectoryRequest(sourceDirectory, launcherInInstallFolder, pikmin1Directory, forPikmin2,
+                                          pikmin2Directory));
 }
 
 // Guarda la carpeta y, si es nueva, pone en el escritorio el acceso directo a
@@ -1140,7 +1151,8 @@ void forgetConverter()
 UpdateOutcome runPikmin2Install(pikmin::launcher::HubWindow& hub, const fs::path& sourceDirectory,
                                 const fs::path& suggestedDirectory, fs::path& converter, fs::path& gameDirectory)
 {
-    hub.setInstallGame(pikmin::launcher::HubGame::Pikmin2, suggestedDirectory.string());
+    hub.setInstallGame(pikmin::launcher::HubGame::Pikmin2, suggestedDirectory.string(),
+                       pikmin2NeedsRepair(pikmin2GameDirectory(suggestedDirectory)));
     const auto retry = [&hub](const std::string& error) {
         return hub.ask("Installation did not finish", error, "Back to setup", "Close", true) == 0;
     };
@@ -1198,9 +1210,10 @@ UpdateOutcome runPikmin2Install(pikmin::launcher::HubWindow& hub, const fs::path
                           (gameDirectory / kPikmin2Executable).string(), installedPikmin2DiscId(gameDirectory));
         rememberPikmin2Directory(gameDirectory);
         rememberInstallDirectory(installDirectory);
-        const std::string text = "Pikmin 2 is installed in:\n" + gameDirectory.string()
-                               + "\n\nOpen " + std::string(kLauncherExecutable) + " from\n" + installDirectory.string()
-                               + "\nto play again.";
+        std::string text = "Pikmin 2 is installed in:\n" + gameDirectory.string()
+                         + "\n\nOpen " + std::string(kLauncherExecutable) + " from\n" + installDirectory.string()
+                         + "\nto play again.";
+        if (const std::string notice = pikmin2InstallNotice(gameDirectory); !notice.empty()) text += "\n\n" + notice;
         return hub.ask("Installation complete", text, "Play now", "Back") == 0 ? UpdateOutcome::Play
                                                                               : UpdateOutcome::BackHome;
     }
@@ -1413,9 +1426,13 @@ int main(int argc, char** argv)
     // de una instalación en otro sitio.
     fs::path pikmin2Default = fs::is_regular_file(sourceDirectory / "assets/.pikmin2-assets")
         ? sourceDirectory : pikmin2GameDirectory(sourceDirectory);
-    if (!fs::is_regular_file(pikmin2Default / "assets/.pikmin2-assets")) {
+    if (!pikmin2AssetsReady(pikmin2Default)) {
+        // A broken install here does not hide a good one somewhere else.
         const fs::path remembered = rememberedPikmin2Directory();
-        if (!remembered.empty() && fs::is_regular_file(remembered / "assets/.pikmin2-assets")) pikmin2Default = remembered;
+        if (!remembered.empty()
+            && (pikmin2AssetsReady(remembered) || (pikmin2Marked(remembered) && !pikmin2Marked(pikmin2Default)))) {
+            pikmin2Default = remembered;
+        }
     }
     const fs::path pikmin2Directory = environmentPath("NECTAR_PIKMIN2_DIR", pikmin2Default);
     const fs::path pikmin2Executable = environmentPath("NECTAR_PIKMIN2_EXECUTABLE",
@@ -1424,8 +1441,8 @@ int main(int argc, char** argv)
     const bool pikmin1Available = assetsReady(pikmin1Directory)
                                && fs::is_regular_file(pikmin1Executable);
     const bool pikmin2Available = fs::is_regular_file(pikmin2Executable)
-                               && fs::is_regular_file(pikmin2Directory / "assets/.pikmin2-assets");
-    if (fs::is_regular_file(pikmin2Directory / "assets/.pikmin2-assets")) rememberPikmin2Directory(pikmin2Directory);
+                               && pikmin2AssetsReady(pikmin2Directory);
+    if (pikmin2Marked(pikmin2Directory)) rememberPikmin2Directory(pikmin2Directory);
     const bool hasStandaloneFiles
         = fs::is_regular_file(sourceDirectory / (std::string(kGameExecutable) + ".real"))
        && fs::is_regular_file(sourceDirectory / (std::string(kLauncherExecutable) + ".real"))
@@ -1500,10 +1517,10 @@ int main(int argc, char** argv)
         const fs::path& directory = second ? pikmin2Directory : pikmin1Directory;
         const fs::path& executable = second ? pikmin2Executable : pikmin1Executable;
         pikmin::launcher::LaunchFacts facts;
-        facts.assetsInstalled = second ? fs::is_regular_file(pikmin2Directory / "assets/.pikmin2-assets")
-                                       : assetsReady(pikmin1Directory);
+        facts.assetsInstalled = second ? pikmin2Marked(pikmin2Directory) : assetsReady(pikmin1Directory);
         facts.executablePresent = fs::is_regular_file(executable);
-        facts.needsRepair = isInstallFolder && packageMissing(sourceDirectory);
+        facts.needsRepair = (isInstallFolder && packageMissing(sourceDirectory))
+                         || (second && !pikmin2FilesPresent(pikmin2Directory / "assets"));
         const pikmin::launcher::LaunchDecision decision = pikmin::launcher::decideLaunch(facts);
         if (decision == pikmin::launcher::LaunchDecision::Launch) launchGame(directory, executable);
         launchNotice = pikmin::launcher::launchFallbackNotice(launchTarget, decision);
@@ -1588,6 +1605,7 @@ int main(int argc, char** argv)
                 { "Pikmin 2", pikmin2Directory, "pikmin2_crash.log", "pikmin2.log" },
                 { "Pikmin", pikmin1Directory, "pikmin_crash.log", "pikmin.log" },
             });
+            if (launchNotice.empty()) launchNotice = pikmin2InstallNotice(pikmin2Directory);
             if (!launchNotice.empty()) home->showNotice(launchNotice);
             // Pantalla principal hasta que se pide instalar Pikmin 1 (o salir):
             // jugar, actualizar e instalar Pikmin 2 se resuelven aquí. También
@@ -1657,7 +1675,8 @@ int main(int argc, char** argv)
                         fs::path gameDirectory;
                         const UpdateOutcome outcome = runPikmin2Install(
                             *home, sourceDirectory,
-                            defaultInstallDirectory(sourceDirectory, isInstallFolder, pikmin1Directory, true).u8string(),
+                            defaultInstallDirectory(sourceDirectory, isInstallFolder, pikmin1Directory, true, pikmin2Directory)
+                                .u8string(),
                             converter, gameDirectory);
                         if (outcome != UpdateOutcome::BackHome) {
                             hubState.games[1].installed = true;

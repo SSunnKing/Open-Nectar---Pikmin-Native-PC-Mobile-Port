@@ -130,7 +130,7 @@ inline std::string androidLaunchInvalidNotice()
 }
 
 // Android's view of the same three facts decideLaunch already uses.
-// `contentReady` is what the home screen calls installed. `incomplete` is
+// `contentReady` is a finished install (its marker is there). `incomplete` is
 // that install missing files the game opens (the repair case). `libraryPresent`
 // is the game's .so in the APK (the binary).
 inline LaunchFacts androidLaunchFacts(bool contentReady, bool incomplete, bool libraryPresent)

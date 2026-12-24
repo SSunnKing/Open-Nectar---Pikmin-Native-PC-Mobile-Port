@@ -1,5 +1,6 @@
 #include "install_directory.h"
 
+#include "asset_check.h"
 #include "dolphin_stubs/pc_card_save_root.h"
 #include "install_note_layout.h"
 
@@ -29,6 +30,13 @@ fs::path absolutePath(const fs::path& path)
 
 fs::path resolveDefaultInstallDirectory(const DefaultInstallDirectoryRequest& request)
 {
+    // A repair goes over the broken copy, because its saves are beside it.
+    // The installer adds "pikmin2" to the folder the player picks.
+    if (request.forPikmin2 && request.pikmin2Directory.filename() == "pikmin2"
+        && pikmin2NeedsRepair(request.pikmin2Directory)) {
+        return absolutePath(request.pikmin2Directory.parent_path());
+    }
+
     if (request.launcherInInstallFolder || request.strictPortable) {
         if (directoryExists(request.launcherDirectory)) return absolutePath(request.launcherDirectory);
     }
