@@ -414,9 +414,8 @@ void THPPlayerQuit()
 	THPPlayerClose();
 }
 
-BOOL THPPlayerOpen(const char* fileName, BOOL onMemory)
+static BOOL open_movie(const char* fileName)
 {
-	(void)onMemory;
 	THPPlayerClose();
 	Player& p = sPlayer;
 	p = Player();
@@ -490,6 +489,19 @@ BOOL THPPlayerOpen(const char* fileName, BOOL onMemory)
 	return TRUE;
 }
 
+// The game panics when a movie does not open. One that is missing or damaged
+// opens without frames instead, so it is over on its first draw.
+BOOL THPPlayerOpen(const char* fileName, BOOL onMemory)
+{
+	(void)onMemory;
+	if (!open_movie(fileName)) {
+		printf("[PC THP] %s is missing or damaged: skipped\n", fileName);
+		sPlayer              = Player();
+		ActivePlayer.mIsOpen = TRUE;
+	}
+	return TRUE;
+}
+
 BOOL THPPlayerClose()
 {
 	pc_gfx_set_post_suppressed(0);
@@ -535,6 +547,9 @@ BOOL THPPlayerPrepare(int offset, u8 flag, int audioTrack)
 BOOL THPPlayerPlay()
 {
 	if (!ActivePlayer.mIsOpen) return FALSE;
+	// Like the original, a finished movie does not start again. The Extras menu
+	// asks to play on every update, before it looks for the end.
+	if (ActivePlayer.mState == THP_PLAYED) return FALSE;
 	if (ActivePlayer.mState == THP_PAUSED) {
 		sPlayer.playStartTicks += SDL_GetTicks() - sPlayer.pausedAtTicks;
 		if (sPlayer.audioDev) SDL_PauseAudioDevice(sPlayer.audioDev, 0);
@@ -599,7 +614,8 @@ int THPPlayerDrawCurrentFrame(GXRenderModeObj* rmode, int x, int y, int polyWidt
 		const s32 target = s32(clock_frame());
 		while (p.nextIndex <= u32(std::max(target, 0)) && p.nextIndex < p.numFrames) {
 			const bool last = p.nextIndex == u32(target) || p.nextIndex + 1 >= p.numFrames;
-			if (!step_frame(last)) break;
+			// A cut or damaged file ends at its last good frame.
+			if (!step_frame(last)) p.numFrames = p.nextIndex;
 		}
 		if (p.nextIndex >= p.numFrames && target >= s32(p.numFrames)) {
 			if (p.loop) {

@@ -163,15 +163,19 @@ void THPPlayer::loadResource(const THPPlayerLoadResourceArg& loadArg)
 		sys->heapStatusStart("THPPlayr_caption", nullptr);
 		void* handle = JKRDvdRipper::loadToMainRAM(loadArg.mCaptionFileName, nullptr, Switch_0, 0, nullptr, JKRDvdRipper::ALLOC_DIR_TOP, 0,
 		                                           nullptr, nullptr);
-#if defined(VERSION_PAL) || defined(VERSION_US_DEMO1)
+#if defined(PIKI_PC_PORT)
+		// An incomplete copy of the disc plays the movie without captions.
+		if (handle)
+#elif defined(VERSION_PAL) || defined(VERSION_US_DEMO1)
 		JUT_ASSERTLINE(317, handle, "fail to open the caption file\n[%s]\n", loadArg.mCaptionFileName);
 #else
 		JUT_ASSERTLINE(311, handle, "fail to open the caption file\n[%s]\n", loadArg.mCaptionFileName);
 #endif
-
-		RamStream stream(handle, -1);
-		stream.setMode(STREAM_MODE_TEXT, 1);
-		mCaptionMgr->read(stream);
+		{
+			RamStream stream(handle, -1);
+			stream.setMode(STREAM_MODE_TEXT, 1);
+			mCaptionMgr->read(stream);
+		}
 
 		sys->heapStatusEnd("THPPlayr_caption");
 	}
