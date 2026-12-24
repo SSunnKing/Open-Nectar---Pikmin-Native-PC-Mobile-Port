@@ -1,5 +1,6 @@
 #include "Morimura/Zukan.h"
 #ifdef PIKI_PC_PORT
+#include "pc_p2_zukan_rows.h"
 extern "C" void pc_gfx_p2_black_sides(void);
 #endif
 #include "Game/ResultTexMgr.h"
@@ -2615,7 +2616,13 @@ void TEnemyZukan::getUpdateIndex(int& id, bool flag)
 			P2ASSERTLINE(2853, id >= 0);
 #endif
 
+#ifdef PIKI_PC_PORT
+			// With exactly three creatures listed, the rows below the first ask for the entry behind the last one.
+			// The disc has the same read. Here the junk behind the list can point outside the heap and crash.
+			if (pc_p2_zukan_entry_is_boss(mViewablePanelIDList, mMaxPane, mIsBigIconList, id)) {
+#else
 			if (mIsBigIconList[mViewablePanelIDList[id]]) {
+#endif
 				// int test = mIndexPaneList[mCurrMinActiveRow]->mSizeType;
 				switch (mIndexPaneList[mCurrMinActiveRow]->mSizeType) {
 				case TIndexPane::Size_Small2:
