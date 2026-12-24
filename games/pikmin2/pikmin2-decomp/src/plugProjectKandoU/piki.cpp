@@ -644,8 +644,7 @@ void Piki::inWaterCallback(WaterBox* wbox)
 }
 
 #ifdef PIKI_PC_PORT
-static const f32 kPcShoreMargin     = 40.0f; ///< distancia a la orilla al sacarlo del agua
-static const int kPcShoreHoldFrames = 20;    ///< frames en seco antes de soltar el ancla
+static const f32 kPcShorePush = 100.0f; ///< impulso cuesta arriba al sacarlo del agua
 
 /**
  * @brief Mod "Blues Only In Water": recuerda el último suelo seco y llano.
@@ -655,13 +654,16 @@ static const int kPcShoreHoldFrames = 20;    ///< frames en seco antes de soltar
  */
 void Piki::pcNoteDryGround()
 {
-	// Recién rescatado se conserva el ancla de la orilla (ver
-	// pcStepOutOfWater) en vez de pisarla con la posición actual.
+	// mWaterBox es de antes de moverse en este tick: hay que mirar el sitio
+	// actual, o el primer paso dentro del agua quedaba guardado como seco.
+	Sys::Sphere sphere;
+	getBoundingSphere(sphere);
+	if (pc_settings_get_blues_only_water() && mapMgr && mapMgr->findWater(sphere)) {
+		return;
+	}
 	if (mFloorTriangle && mFloorTriangle->mTrianglePlane.mNormal.y >= 0.7f) {
-		if (!mPcHasDryPos || mPcDryFrames >= kPcShoreHoldFrames) {
-			mPcLastDryPos = mPosition;
-			mPcHasDryPos  = true;
-		}
+		mPcLastDryPos = mPosition;
+		mPcHasDryPos  = true;
 		if (++mPcDryFrames > 60) {
 			mPcRescueStreak = 0;
 		}
@@ -712,17 +714,6 @@ bool Piki::pcStepOutOfWater()
 		mPcHasDryPos    = false;
 		mPcRescueStreak = 0;
 	}
-	// Entrada nueva al agua: el sitio seco guardado es el borde mismo. Se
-	// retrasa un poco, alejándolo del agua, y queda fijo como ancla hasta que
-	// el Pikmin pase un rato en seco, para que no retroceda en cada intento.
-	if (mPcHasDryPos && mPcDryFrames > kPcShoreHoldFrames) {
-		Vector3f away = mPcLastDryPos - mPosition;
-		away.y        = 0.0f;
-		f32 len       = away.length();
-		if (len > 0.001f) {
-			mPcLastDryPos = mPcLastDryPos + away * (kPcShoreMargin / len);
-		}
-	}
 	mPcDryFrames = 0;
 	Vector3f pos;
 	if (mPcHasDryPos) {
@@ -734,6 +725,11 @@ bool Piki::pcStepOutOfWater()
 	}
 	setPosition(pos, false);
 	mVelocity = Vector3f(0.0f);
+	// El sitio seco es el borde mismo y en una cuesta resbalaría de vuelta al
+	// agua en el tick siguiente. En llano no hace falta y sale cero.
+	if (mPcHasDryPos && mFloorTriangle) {
+		mVelocity = (Vector3f(0.0f, 1.0f, 0.0f) - mFloorNormal * mFloorNormal.y) * kPcShorePush;
+	}
 	return true;
 }
 #endif

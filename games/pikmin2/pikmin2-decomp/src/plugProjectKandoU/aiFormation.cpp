@@ -291,7 +291,8 @@ bool PikiAI::ActFormation::pcWaterAhead(const Vector3f& goal, f32 reach)
 	Vector3f dir        = goal - from;
 	dir.y               = 0.0f;
 	const f32 len       = dir.normalise();
-	return pc_shore_ahead(from.y, len < reach ? len : reach, mParent->getMapCollisionRadius(), [&](float d) -> PcShoreSample {
+	const f32 radius    = mParent->getMapCollisionRadius();
+	return pc_shore_ahead(from.y, len < reach ? len : reach, radius, [&](float d) -> PcShoreSample {
 		// Como MapMgr::getMinY, pero da también el suelo más bajo. En
 		// CurrTriInfo mMinY es el más alto y mMaxY el más bajo.
 		Game::CurrTriInfo info;
@@ -302,7 +303,12 @@ bool PikiAI::ActFormation::pcWaterAhead(const Vector3f& goal, f32 reach)
 		Sys::Sphere probe;
 		probe.mPosition   = info.mPosition;
 		probe.mPosition.y = info.mMinY;
-		probe.mRadius     = 4.0f;
+		// En una cuesta la esfera del Pikmin se apoya de lado y sus pies quedan
+		// por encima del suelo. Sin esto, en seco al borde creía pisar agua.
+		if (info.mNormalVec.y > 0.5f) {
+			probe.mPosition.y += radius * (1.0f / info.mNormalVec.y - 1.0f);
+		}
+		probe.mRadius = 4.0f;
 		if (Game::mapMgr->findWater(probe)) {
 			return { PcShoreSample::Water, 0.0f, 0.0f };
 		}
