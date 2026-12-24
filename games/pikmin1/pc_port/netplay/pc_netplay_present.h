@@ -39,6 +39,15 @@ int pc_netplay_present_sim_side(void);
 // True only inside the authoritative pass of a two-pass tick.
 int pc_netplay_present_sim_pass(void);
 
+// World views one pass draws in a two-captain game. The two-pass frame draws
+// one in the sim pass, which only steps the world, and one in a session, where
+// each peer shows its own captain. Otherwise (Quick Save too) both players
+// share this screen: one view each.
+int pc_netplay_present_view_count(int twoPass, int simPass, int session);
+
+// True when this PC shows one captain, full screen (a session).
+int pc_netplay_present_single_view(void);
+
 // Null-GX flag for the authoritative pass and catch-up presentation:
 // GL-issuing submission is skipped.
 // "attempted" counts skipped submissions; "gl calls" counts real GL issued

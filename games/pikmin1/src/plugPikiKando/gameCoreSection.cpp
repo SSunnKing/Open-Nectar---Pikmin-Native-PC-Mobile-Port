@@ -3898,7 +3898,7 @@ void GameCoreSection::updateDynamicSplit(f32 dt)
 	Camera* own[2] = { mNavi->mNaviCamera, mGameCamera2 };
 	// Netplay: each peer shows its own captain, so the merged camera is off;
 	// both captains' cameras are still simulated.
-	if (pc_netplay_present_two_pass_active() || !pc_settings_get_coop_merge_camera()) {
+	if (pc_netplay_present_single_view() || !pc_settings_get_coop_merge_camera()) {
 		// Pantalla partida fija: J1 izquierda/arriba, cámaras propias.
 		mSplitBlend = 1.0f;
 		mP1Side     = 0;
@@ -4010,9 +4010,9 @@ void GameCoreSection::setActiveView(int view)
 
 Camera* GameCoreSection::getViewCamera(int view)
 {
-	// Netplay presentation pass: the merged views are never built (see
+	// Netplay session: the merged views are never built (see
 	// updateDynamicSplit), so present the captain's own camera.
-	if (!pc_settings_get_coop_merge_camera() || !pc_netplay_present_sim_side()) {
+	if (!pc_settings_get_coop_merge_camera() || pc_netplay_present_single_view()) {
 		return view == 1 ? mGameCamera2 : mNavi->mNaviCamera;
 	}
 	return &mViewCam[view == 1 ? 1 : 0];
@@ -4021,12 +4021,12 @@ Camera* GameCoreSection::getViewCamera(int view)
 void GameCoreSection::drawGameInfoHud(Graphics& gfx)
 {
 	// Netplay: no HUD work in the sim pass (the widgets animate per draw, so
-	// drawing there would make it depend on the followed captain); the
+	// drawing there would make it depend on the followed captain); a session's
 	// presentation pass draws only the local captain's HUD, full screen.
 	if (pc_netplay_present_sim_pass()) {
 		return;
 	}
-	if (pc_netplay_present_two_pass_active() && isSplitScreen() && !gameflow.mMoviePlayer->mIsActive) {
+	if (pc_netplay_present_single_view() && isSplitScreen() && !gameflow.mMoviePlayer->mIsActive) {
 		const int local        = pc_netplay_present_local_player();
 		zen::DrawGameInfo* hud = (local == 1 && mDrawGameInfo2) ? mDrawGameInfo2 : mDrawGameInfo;
 		hud->draw(gfx);
@@ -4074,7 +4074,7 @@ void GameCoreSection::drawContainerWindows(Graphics& gfx)
 	if (pc_netplay_present_sim_pass()) {
 		return;
 	}
-	if (pc_netplay_present_two_pass_active() && isSplitScreen() && !gameflow.mMoviePlayer->mIsActive) {
+	if (pc_netplay_present_single_view() && isSplitScreen() && !gameflow.mMoviePlayer->mIsActive) {
 		const int local         = pc_netplay_present_local_player();
 		zen::DrawContainer* win = (local == 1 && containerWindow2) ? containerWindow2 : containerWindow;
 		win->draw(gfx);
@@ -4180,7 +4180,13 @@ void GameCoreSection::beginView(Graphics& gfx, int view, f32 farClip)
 		gfx.mActiveLightMask = 0;
 		gfx.mLight.initCore("");
 		gfx.resetCacheBuffer();
-		gfx.resetMatrixBuffer();
+		// The presentation pass poses shapes in its own pool, sized for one
+		// view; the sim pool keeps the poses the simulation reads.
+		if (pc_netplay_present_sim_side()) {
+			gfx.resetMatrixBuffer();
+		} else {
+			gfx.resetPresentBuffer();
+		}
 	}
 }
 
@@ -4214,13 +4220,16 @@ void GameCoreSection::draw(Graphics& gfx)
 	gsys->mTimer->start("se updt", true);
 #if defined(PIKI_PC_PORT)
 	// Netplay: audio is local output, updated in the presentation pass with
-	// the listener at the local captain; the sim pass never touches it.
+	// the listener at the local captain (between the two when both play on
+	// this screen); the sim pass never touches it.
 	if (pc_netplay_present_two_pass_active()) {
 		if (!pc_netplay_present_sim_side() && mRenderPass == 0) {
 			if (gameflow.mMoviePlayer->mIsActive) {
 				Vector3f pos;
 				gameflow.mMoviePlayer->getLookAtPos(pos);
 				seSystem->update(gfx, pos);
+			} else if (!pc_netplay_present_single_view() && mNavi2 && mNavi2->isAlive()) {
+				seSystem->update(gfx, (mNavi->mSRT.t + mNavi2->mSRT.t) * 0.5f);
 			} else {
 				Navi* listener = (pc_netplay_present_local_player() == 1 && mNavi2) ? mNavi2 : mNavi;
 				seSystem->update(gfx, listener->mSRT.t);
